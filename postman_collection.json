@@ -1,0 +1,1975 @@
+{
+  "info": {
+    "name": "TaskManager API",
+    "description": "Collection for the TaskManager REST API.\n\nSet `baseUrl` in the collection variables (default http://localhost:3000; Azure: https://apiproduct-d4aefnf0h9gscvc4.eastus-01.azurewebsites.net).\n\nEvery folder can be run with the Collection Runner: requests create their own data and store ids in collection variables. futureDate / pastDate / today are computed before each request.\n\n- Tasks: one example per endpoint, in a working order.\n- Business rules: end-to-end scenario that checks every business rule (must run in order).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "taskId",
+      "value": ""
+    },
+    {
+      "key": "subtaskId",
+      "value": ""
+    },
+    {
+      "key": "deleteTaskId",
+      "value": ""
+    },
+    {
+      "key": "parentTaskId",
+      "value": ""
+    },
+    {
+      "key": "subtask2Id",
+      "value": ""
+    },
+    {
+      "key": "expiredTaskId",
+      "value": ""
+    },
+    {
+      "key": "newTaskId",
+      "value": ""
+    },
+    {
+      "key": "futureDate",
+      "value": ""
+    },
+    {
+      "key": "pastDate",
+      "value": ""
+    },
+    {
+      "key": "today",
+      "value": ""
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const fmt = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');",
+          "const shift = days => { const d = new Date(); d.setDate(d.getDate() + days); return fmt(d); };",
+          "pm.collectionVariables.set('today', shift(0));",
+          "pm.collectionVariables.set('futureDate', shift(30));",
+          "pm.collectionVariables.set('pastDate', shift(-5));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Tasks",
+      "description": "One request per task endpoint, in an order that works from an empty database.",
+      "item": [
+        {
+          "name": "Create task",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "description": "Creates a main task. It always starts in PENDING. id, status, creationDate, statusChangeDateTime and productNombre are set by the server. The new id is saved in {{taskId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Mantenimiento Servidores\",\n  \"description\": \"Aplicar parches de seguridad\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"status\": \"PENDING\",\n  \"assignedTo\": \"Juan Pérez\",\n  \"priority\": \"HIGH\",\n  \"notes\": \"Revisar backups antes\",\n  \"parentTaskId\": null,\n  \"cancellationReason\": null,\n  \"productId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('responseCode = TASK_CREATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_CREATED'));",
+                  "pm.test('status = PENDING', () => pm.expect(pm.response.json().data.status).to.eql(\"PENDING\"));",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set('taskId', pm.response.json().data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List tasks",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "description": "Lists all tasks."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASKS_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('TASKS_FOUND'));",
+                  "pm.test('data is an array', () => pm.expect(pm.response.json().data).to.be.a('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List tasks by status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?status=PENDING",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "PENDING",
+                  "description": "PENDING | IN_PROGRESS | COMPLETED | CANCELLED"
+                }
+              ]
+            },
+            "description": "Filters by status: PENDING | IN_PROGRESS | COMPLETED | CANCELLED."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASKS_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('TASKS_FOUND'));",
+                  "pm.test('all tasks are PENDING', () => pm.response.json().data.forEach(t => pm.expect(t.status).to.eql('PENDING')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get task by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "Returns one task, or 404 TASK_NOT_FOUND."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_FOUND'));",
+                  "pm.test('id matches', () => pm.expect(pm.response.json().data.id).to.eql(Number(pm.collectionVariables.get('taskId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update task fields",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "Partial update: only the fields sent are changed. The full task object (as returned by GET) is also accepted.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Mantenimiento Servidores (fase 2)\",\n  \"priority\": \"CRITICAL\",\n  \"notes\": \"Actualizado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_UPDATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_UPDATED'));",
+                  "pm.test('priority = CRITICAL', () => pm.expect(pm.response.json().data.priority).to.eql(\"CRITICAL\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Move to IN_PROGRESS",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "PENDING -> IN_PROGRESS. Fails with EXPIRED_DUE_DATE if dueDate is before today. Sets statusChangeDateTime.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_PROGRESS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_UPDATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_UPDATED'));",
+                  "pm.test('status = IN_PROGRESS', () => pm.expect(pm.response.json().data.status).to.eql(\"IN_PROGRESS\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create subtask",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "description": "Creates a subtask of {{taskId}} (the parent must be PENDING or IN_PROGRESS). The new id is saved in {{subtaskId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Instalar Licencias de Software\",\n  \"description\": \"Desplegar licencias en ventas\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"status\": \"PENDING\",\n  \"assignedTo\": \"María Gómez\",\n  \"priority\": \"MEDIUM\",\n  \"notes\": \"Coordinar horario con el jefe de área\",\n  \"parentTaskId\": {{taskId}},\n  \"cancellationReason\": null,\n  \"productId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('responseCode = TASK_CREATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_CREATED'));",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set('subtaskId', pm.response.json().data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List subtasks of a task",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?parentTaskId={{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "parentTaskId",
+                  "value": "{{taskId}}"
+                }
+              ]
+            },
+            "description": "Lists the subtasks of a task using the parentTaskId filter."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASKS_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('TASKS_FOUND'));",
+                  "pm.test('contains the subtask', () => pm.expect(pm.response.json().data.map(t => t.id)).to.include(Number(pm.collectionVariables.get('subtaskId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Move to CANCELLED (with reason)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{subtaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{subtaskId}}"
+              ]
+            },
+            "description": "PENDING or IN_PROGRESS -> CANCELLED. cancellationReason is required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CANCELLED\",\n  \"cancellationReason\": \"Sin ventana de mantenimiento aprobada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_UPDATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_UPDATED'));",
+                  "pm.test('cancellationReason = Sin ventana de mantenimiento aprobada', () => pm.expect(pm.response.json().data.cancellationReason).to.eql(\"Sin ventana de mantenimiento aprobada\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Move to COMPLETED",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "IN_PROGRESS -> COMPLETED. A parent cannot be closed while it has open subtasks (409 TASK_HAS_OPEN_SUBTASKS).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_UPDATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_UPDATED'));",
+                  "pm.test('status = COMPLETED', () => pm.expect(pm.response.json().data.status).to.eql(\"COMPLETED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create task to delete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "description": "Helper for the delete example. The new id is saved in {{deleteTaskId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Tarea temporal\",\n  \"description\": \"Aplicar parches de seguridad\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"status\": \"PENDING\",\n  \"assignedTo\": \"Juan Pérez\",\n  \"priority\": \"HIGH\",\n  \"notes\": \"Revisar backups antes\",\n  \"parentTaskId\": null,\n  \"cancellationReason\": null,\n  \"productId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('responseCode = TASK_CREATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_CREATED'));",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set('deleteTaskId', pm.response.json().data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete task",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{deleteTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{deleteTaskId}}"
+              ]
+            },
+            "description": "Deletes a PENDING or IN_PROGRESS task without subtasks. COMPLETED/CANCELLED -> 409 TASK_IMMUTABLE; with subtasks -> 409 TASK_HAS_SUBTASKS."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_DELETED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_DELETED'));",
+                  "pm.test('data is true', () => pm.expect(pm.response.json().data).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Task metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/metrics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "metrics"
+              ]
+            },
+            "description": "Number of tasks in total and per status."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = METRICS_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('METRICS_FOUND'));",
+                  "const m = pm.response.json().data;",
+                  "pm.test('total equals the sum of the statuses', () => pm.expect(m.totalTasks).to.eql(m.pendingCount + m.inProgressCount + m.completedCount + m.cancelledCount));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Business rules (run in order)",
+      "description": "End-to-end scenario that checks every business rule. Run with the Collection Runner.",
+      "item": [
+        {
+          "name": "R2/R10 - Create parent (always PENDING, incremental id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Mantenimiento Servidores\",\n  \"description\": \"Aplicar parches de seguridad\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"status\": \"COMPLETED\",\n  \"assignedTo\": \"Juan Pérez\",\n  \"priority\": \"HIGH\",\n  \"notes\": \"Revisar backups antes\",\n  \"parentTaskId\": null,\n  \"cancellationReason\": null,\n  \"productId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('responseCode = TASK_CREATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_CREATED'));",
+                  "const t = pm.response.json().data;",
+                  "pm.test('status forced to PENDING', () => pm.expect(t.status).to.eql('PENDING'));",
+                  "pm.test('id is a positive integer', () => pm.expect(t.id).to.be.a('number').and.above(0));",
+                  "pm.test('statusChangeDateTime is set', () => pm.expect(t.statusChangeDateTime).to.match(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$/));",
+                  "pm.collectionVariables.set('parentTaskId', t.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R1 - Create subtask of PENDING parent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Subtarea 1\",\n  \"description\": \"Aplicar parches de seguridad\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"status\": \"PENDING\",\n  \"assignedTo\": \"Juan Pérez\",\n  \"priority\": \"HIGH\",\n  \"notes\": \"Revisar backups antes\",\n  \"parentTaskId\": {{parentTaskId}},\n  \"cancellationReason\": null,\n  \"productId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('responseCode = TASK_CREATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_CREATED'));",
+                  "const t = pm.response.json().data;",
+                  "pm.test('parentTaskId stored', () => pm.expect(t.parentTaskId).to.eql(Number(pm.collectionVariables.get('parentTaskId'))));",
+                  "pm.test('id greater than the parent id', () => pm.expect(t.id).to.be.above(Number(pm.collectionVariables.get('parentTaskId'))));",
+                  "pm.collectionVariables.set('subtaskId', t.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R5 - Person not in list is rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Mantenimiento Servidores\",\n  \"description\": \"Aplicar parches de seguridad\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"status\": \"PENDING\",\n  \"assignedTo\": \"Persona Inexistente\",\n  \"priority\": \"HIGH\",\n  \"notes\": \"Revisar backups antes\",\n  \"parentTaskId\": null,\n  \"cancellationReason\": null,\n  \"productId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('responseCode = PERSON_NOT_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('PERSON_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R1 - Parent that does not exist is rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Mantenimiento Servidores\",\n  \"description\": \"Aplicar parches de seguridad\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"status\": \"PENDING\",\n  \"assignedTo\": \"Juan Pérez\",\n  \"priority\": \"HIGH\",\n  \"notes\": \"Revisar backups antes\",\n  \"parentTaskId\": 999999,\n  \"cancellationReason\": null,\n  \"productId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('responseCode = INVALID_PARENT_TASK', () => pm.expect(pm.response.json().responseCode).to.eql('INVALID_PARENT_TASK'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validation - invalid dueDate is rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Mantenimiento Servidores\",\n  \"description\": \"Aplicar parches de seguridad\",\n  \"dueDate\": \"15/06/2027\",\n  \"status\": \"PENDING\",\n  \"assignedTo\": \"Juan Pérez\",\n  \"priority\": \"HIGH\",\n  \"notes\": \"Revisar backups antes\",\n  \"parentTaskId\": null,\n  \"cancellationReason\": null,\n  \"productId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('responseCode = VALIDATION_ERROR', () => pm.expect(pm.response.json().responseCode).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R4 - PENDING -> COMPLETED is rejected",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{parentTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{parentTaskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('responseCode = INVALID_STATE_TRANSITION', () => pm.expect(pm.response.json().responseCode).to.eql('INVALID_STATE_TRANSITION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R4 - PENDING -> IN_PROGRESS",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{parentTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{parentTaskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_PROGRESS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_UPDATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_UPDATED'));",
+                  "const t = pm.response.json().data;",
+                  "pm.test('status is IN_PROGRESS', () => pm.expect(t.status).to.eql('IN_PROGRESS'));",
+                  "pm.test('change saved in statusHistory', () => pm.expect(t.statusHistory.map(h => h.status)).to.eql(['PENDING', 'IN_PROGRESS']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R6 - IN_PROGRESS -> PENDING is rejected",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{parentTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{parentTaskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PENDING\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('responseCode = INVALID_STATE_TRANSITION', () => pm.expect(pm.response.json().responseCode).to.eql('INVALID_STATE_TRANSITION'));",
+                  "pm.test('spec message', () => pm.expect(pm.response.json().message).to.eql('Una tarea en progreso no puede moverse a estado Pendiente.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R1 - Create subtask of IN_PROGRESS parent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Subtarea 2\",\n  \"description\": \"Aplicar parches de seguridad\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"status\": \"PENDING\",\n  \"assignedTo\": \"Juan Pérez\",\n  \"priority\": \"HIGH\",\n  \"notes\": \"Revisar backups antes\",\n  \"parentTaskId\": {{parentTaskId}},\n  \"cancellationReason\": null,\n  \"productId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('responseCode = TASK_CREATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_CREATED'));",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set('subtask2Id', pm.response.json().data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R8 - Cancel without reason is rejected",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{subtaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{subtaskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CANCELLED\",\n  \"cancellationReason\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('responseCode = MISSING_CANCELLATION_REASON', () => pm.expect(pm.response.json().responseCode).to.eql('MISSING_CANCELLATION_REASON'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R4/R8 - PENDING -> CANCELLED with reason",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{subtaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{subtaskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CANCELLED\",\n  \"cancellationReason\": \"Falta de presupuesto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_UPDATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_UPDATED'));",
+                  "pm.test('cancellationReason = Falta de presupuesto', () => pm.expect(pm.response.json().data.cancellationReason).to.eql(\"Falta de presupuesto\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R3 - CANCELLED task cannot be modified",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{subtaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{subtaskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_PROGRESS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('responseCode = TASK_IMMUTABLE', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_IMMUTABLE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Parent with open subtasks cannot be completed",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{parentTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{parentTaskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('responseCode = TASK_HAS_OPEN_SUBTASKS', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_HAS_OPEN_SUBTASKS'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R7 - Subtask IN_PROGRESS",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{subtask2Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{subtask2Id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_PROGRESS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_UPDATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_UPDATED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R7 - Subtask IN_PROGRESS -> COMPLETED",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{subtask2Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{subtask2Id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_UPDATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_UPDATED'));",
+                  "pm.test('status = COMPLETED', () => pm.expect(pm.response.json().data.status).to.eql(\"COMPLETED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R7 - Parent IN_PROGRESS -> COMPLETED",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{parentTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{parentTaskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_UPDATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_UPDATED'));",
+                  "pm.test('status = COMPLETED', () => pm.expect(pm.response.json().data.status).to.eql(\"COMPLETED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R3 - COMPLETED task cannot be modified",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{parentTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{parentTaskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Cambio no permitido\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('responseCode = TASK_IMMUTABLE', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_IMMUTABLE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R3 - COMPLETED task cannot be deleted",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{parentTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{parentTaskId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('responseCode = TASK_IMMUTABLE', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_IMMUTABLE'));",
+                  "pm.test('data is false', () => pm.expect(pm.response.json().data).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R1 - COMPLETED parent is rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Mantenimiento Servidores\",\n  \"description\": \"Aplicar parches de seguridad\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"status\": \"PENDING\",\n  \"assignedTo\": \"Juan Pérez\",\n  \"priority\": \"HIGH\",\n  \"notes\": \"Revisar backups antes\",\n  \"parentTaskId\": {{parentTaskId}},\n  \"cancellationReason\": null,\n  \"productId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('responseCode = INVALID_PARENT_TASK', () => pm.expect(pm.response.json().responseCode).to.eql('INVALID_PARENT_TASK'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R9 - Create task with past due date",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Tarea vencida\",\n  \"description\": \"Aplicar parches de seguridad\",\n  \"dueDate\": \"{{pastDate}}\",\n  \"status\": \"PENDING\",\n  \"assignedTo\": \"Juan Pérez\",\n  \"priority\": \"HIGH\",\n  \"notes\": \"Revisar backups antes\",\n  \"parentTaskId\": null,\n  \"cancellationReason\": null,\n  \"productId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('responseCode = TASK_CREATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_CREATED'));",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set('expiredTaskId', pm.response.json().data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R9 - Past due date cannot move to IN_PROGRESS",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{expiredTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{expiredTaskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_PROGRESS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('responseCode = EXPIRED_DUE_DATE', () => pm.expect(pm.response.json().responseCode).to.eql('EXPIRED_DUE_DATE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R9 - Due date today can move to IN_PROGRESS",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{expiredTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{expiredTaskId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dueDate\": \"{{today}}\",\n  \"status\": \"IN_PROGRESS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_UPDATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_UPDATED'));",
+                  "pm.test('status = IN_PROGRESS', () => pm.expect(pm.response.json().data.status).to.eql(\"IN_PROGRESS\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R10 - Delete the last task",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{expiredTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{expiredTaskId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = TASK_DELETED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_DELETED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "R10 - New id is greater than the deleted one",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Tarea nueva\",\n  \"description\": \"Aplicar parches de seguridad\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"status\": \"PENDING\",\n  \"assignedTo\": \"Juan Pérez\",\n  \"priority\": \"HIGH\",\n  \"notes\": \"Revisar backups antes\",\n  \"parentTaskId\": null,\n  \"cancellationReason\": null,\n  \"productId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('responseCode = TASK_CREATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_CREATED'));",
+                  "pm.test('id not reused', () => pm.expect(pm.response.json().data.id).to.be.above(Number(pm.collectionVariables.get('expiredTaskId'))));",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set('newTaskId', pm.response.json().data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create subtask of the new task",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": 0,\n  \"title\": \"Subtarea de tarea nueva\",\n  \"description\": \"Aplicar parches de seguridad\",\n  \"dueDate\": \"{{futureDate}}\",\n  \"status\": \"PENDING\",\n  \"assignedTo\": \"Juan Pérez\",\n  \"priority\": \"HIGH\",\n  \"notes\": \"Revisar backups antes\",\n  \"parentTaskId\": {{newTaskId}},\n  \"cancellationReason\": null,\n  \"productId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('responseCode = TASK_CREATED', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_CREATED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Task with subtasks cannot be deleted",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{newTaskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "{{newTaskId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('responseCode = TASK_HAS_SUBTASKS', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_HAS_SUBTASKS'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get unknown task returns 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks",
+                "999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('responseCode = TASK_NOT_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('TASK_NOT_FOUND'));",
+                  "pm.test('data is null', () => pm.expect(pm.response.json().data).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid status filter returns 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?status=DONE",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "DONE"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('responseCode = INVALID_STATUS', () => pm.expect(pm.response.json().responseCode).to.eql('INVALID_STATUS'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "People",
+      "item": [
+        {
+          "name": "List people",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/people",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "people"
+              ]
+            },
+            "description": "Selectable list for the assignedTo field."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = PEOPLE_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('PEOPLE_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get person by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/people/1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "people",
+                "1"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = PERSON_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('PERSON_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get unknown person returns 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/people/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "people",
+                "999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('responseCode = PERSON_NOT_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('PERSON_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Products",
+      "item": [
+        {
+          "name": "List products",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "description": "Products inventory. Only products with cantidad > 0 can be linked to a task."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = INFO_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('INFO_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get product by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/products/1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "1"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('responseCode = PRODUCT_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('PRODUCT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get unknown product returns 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/products/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('responseCode = PRODUCT_NOT_FOUND', () => pm.expect(pm.response.json().responseCode).to.eql('PRODUCT_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
