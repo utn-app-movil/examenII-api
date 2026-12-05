@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "TaskManager API",
-    "description": "Collection for the TaskManager REST API.\n\nSet `baseUrl` in the collection variables (default http://localhost:3000; Azure: https://apiproduct-d4aefnf0h9gscvc4.eastus-01.azurewebsites.net).\n\nEvery folder can be run with the Collection Runner: requests create their own data and store ids in collection variables. futureDate / pastDate / today are computed before each request.\n\n- Tasks: one example per endpoint, in a working order.\n- Business rules: end-to-end scenario that checks every business rule (must run in order).",
+    "name": "Examen 2 API",
+    "description": "Collection for the Examen 2 REST API.\n\nSet `baseUrl` in the collection variables (default http://localhost:3000; Azure: https://apiproduct-d4aefnf0h9gscvc4.eastus-01.azurewebsites.net).\n\nEvery folder can be run with the Collection Runner: requests create their own data and store ids in collection variables. futureDate / pastDate / today are computed before each request.\n\n- Tasks: one example per endpoint, in a working order.\n- Business rules: end-to-end scenario that checks every business rule (must run in order).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
