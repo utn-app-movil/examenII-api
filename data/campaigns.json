@@ -1,0 +1,12 @@
+[
+  {
+    "id": "MAR-007",
+    "campaignName": "Verano 2025",
+    "channel": "Redes Sociales",
+    "budget": 2000,
+    "actualExpense": 1450,
+    "active": true,
+    "startDate": "2025-01-15",
+    "endDate": "2025-03-31"
+  }
+]

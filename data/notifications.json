@@ -1,0 +1,11 @@
+[
+  {
+    "id": "NTF-012",
+    "title": "Mantenimiento Programado",
+    "message": "El servidor estará fuera de línea de 2am a 4am.",
+    "priority": "Alta",
+    "read": false,
+    "channel": "Push",
+    "createdAt": "2025-03-28 16:45"
+  }
+]

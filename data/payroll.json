@@ -1,0 +1,11 @@
+[
+  {
+    "id": "PAY-801",
+    "employeeName": "Esteban Vargas",
+    "position": "Desarrollador Senior",
+    "grossSalary": 1200000,
+    "extraHours": 5,
+    "deductions": 128040,
+    "netSalary": 1121960
+  }
+]

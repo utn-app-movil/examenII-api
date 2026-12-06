@@ -1,0 +1,11 @@
+[
+  {
+    "id": "EVE-10",
+    "eventName": "Congreso de IA",
+    "location": "Auditorio Principal",
+    "province": "San José",
+    "capacity": 250,
+    "eventDate": "2025-06-20 09:00",
+    "category": "Congreso"
+  }
+]

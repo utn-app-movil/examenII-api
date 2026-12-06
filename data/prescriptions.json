@@ -1,0 +1,11 @@
+[
+  {
+    "id": "MED-555",
+    "patientName": "Roberto Solís",
+    "medication": "Amoxicilina 500mg",
+    "intervalHours": 8,
+    "administrationRoute": "Oral",
+    "requiresPrescription": true,
+    "dosesPerDay": 3
+  }
+]

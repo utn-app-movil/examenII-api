@@ -1,0 +1,11 @@
+[
+  {
+    "id": "FLI-707",
+    "flightNumber": "AV-640",
+    "origin": "San José (SJO)",
+    "destination": "Bogotá (BOG)",
+    "aircraftModel": "Airbus A320",
+    "totalPassengers": 160,
+    "seatsAvailable": 20
+  }
+]

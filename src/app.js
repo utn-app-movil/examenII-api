@@ -2,11 +2,13 @@ require('dotenv').config();
 
 const express = require('express');
 
-const taskRoutes = require('./routes/taskRoutes');
-const productRoutes = require('./routes/productRoutes');
-const peopleRoutes = require('./routes/peopleRoutes');
+const modules = require('./modules');
+const authRoutes = require('./routes/authRoutes');
+const territoryRoutes = require('./routes/territoryRoutes');
+const createCrudRouter = require('./routes/crudRouter');
 const setupSwagger = require('./config/swagger');
 
+const authMiddleware = require('./middleware/authMiddleware');
 const errorMiddleware = require('./middleware/errorMiddleware');
 const notFoundMiddleware = require('./middleware/notFoundMiddleware');
 
@@ -18,9 +20,16 @@ setupSwagger(app);
 
 app.get('/', (req, res) => res.redirect('/swagger'));
 
-app.use('/api/tasks', taskRoutes);
-app.use('/api/products', productRoutes);
-app.use('/api/people', peopleRoutes);
+// Public
+app.use('/api/auth', authRoutes);
+
+// Everything else under /api requires the login token
+app.use('/api', authMiddleware);
+app.use('/api/territory', territoryRoutes);
+
+for (const def of modules) {
+    app.use(`/api/${def.path}`, createCrudRouter(def));
+}
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);

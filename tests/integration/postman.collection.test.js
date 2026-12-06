@@ -1,33 +1,34 @@
 /**
- * Runs postman_collection.json against the app (in-process, temp data dir)
- * so the collection is verified on every `npm test`.
+ * Runs postman_collection.json against the app (in-process, temporary data
+ * folder seeded with the shipped data/ files) so the collection is verified on
+ * every `npm test`.
  *
- * Implements the small subset of the Postman sandbox the collection uses:
- * pm.test, pm.expect (chai-style chains), pm.response, pm.collectionVariables.
+ * Implements the subset of the Postman sandbox the collection uses:
+ * pm.test, pm.expect (chai-style chains), pm.response, pm.collectionVariables,
+ * collection-level bearer auth and request-level "noauth".
  * The real Postman / newman runner remains the reference.
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const util = require('util');
 const request = require('supertest');
 
-const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'taskmanager-postman-'));
-process.env.DATA_DIR = DATA_DIR;
+const { useTempDataDir } = require('../helpers/testApp');
 
+const data = useTempDataDir('postman');
 const app = require('../../src/app');
 const collection = require('../../postman_collection.json');
+const modules = require('../../src/modules');
 
 const SOURCE_DATA = path.join(__dirname, '../../data');
 
 beforeAll(() => {
-    for (const name of ['people.json', 'products.json']) {
-        fs.copyFileSync(path.join(SOURCE_DATA, name), path.join(DATA_DIR, name));
+    for (const name of fs.readdirSync(SOURCE_DATA).filter(n => n.endsWith('.json'))) {
+        fs.copyFileSync(path.join(SOURCE_DATA, name), path.join(data.dir, name));
     }
-    fs.writeFileSync(path.join(DATA_DIR, 'tasks.json'), '[]');
 });
 
-afterAll(() => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
+afterAll(() => data.remove());
 
 /* ---------- minimal chai-like expect ---------- */
 function chaiExpect(actual) {
@@ -49,11 +50,6 @@ function chaiExpect(actual) {
         },
         include(value) {
             if (!actual.includes(value)) fail(`expected ${JSON.stringify(actual)} to include ${JSON.stringify(value)}`);
-            return chain;
-        },
-        a(type) {
-            const actualType = Array.isArray(actual) ? 'array' : actual === null ? 'null' : typeof actual;
-            if (actualType !== type) fail(`expected ${JSON.stringify(actual)} to be a ${type}`);
             return chain;
         }
     };
@@ -90,13 +86,18 @@ function runScript(lines, response, results) {
 }
 
 async function send(item) {
-    const { method, url, body } = item.request;
+    const { method, url, body, header = [], auth } = item.request;
     const target = substitute(url.raw).replace(variables.baseUrl, '');
-    const call = request(app)[method.toLowerCase()](target);
-    if (body && body.raw) {
-        return call.set('Content-Type', 'application/json').send(substitute(body.raw));
+    let call = request(app)[method.toLowerCase()](target);
+
+    if (!auth || auth.type !== 'noauth') {
+        const token = collection.auth.bearer.find(b => b.key === 'token').value;
+        call = call.set('Authorization', `Bearer ${substitute(token)}`);
     }
-    return call;
+    for (const h of header) {
+        call = call.set(h.key, substitute(h.value));
+    }
+    return body && body.raw ? call.send(substitute(body.raw)) : call;
 }
 
 const collectionPrerequest = (collection.event || [])
@@ -111,11 +112,26 @@ function flatten(items, prefix = '') {
 
 const requests = flatten(collection.item);
 
-test('the collection has requests and every request has assertions', () => {
-    expect(requests.length).toBeGreaterThan(30);
+test('the collection has a folder per module, bearer auth and assertions in every request', () => {
+    expect(collection.item.map(f => f.name)).toEqual([
+        '00. Autenticación', '00. Territorio',
+        ...modules.map((def, i) => `${String(i + 1).padStart(2, '0')}. ${def.activity} - ${def.title}`)
+    ]);
+    expect(collection.auth.type).toBe('bearer');
+    expect(requests.length).toBeGreaterThan(27 * 10);
     for (const item of requests) {
         const tests = (item.event || []).filter(e => e.listen === 'test');
         expect({ request: item.fullName, hasTests: tests.length > 0 }).toEqual({ request: item.fullName, hasTests: true });
+    }
+});
+
+test('every module endpoint is exercised', () => {
+    const called = new Set(requests.map(r => `${r.request.method} ${r.request.url.path.map(p => (p.startsWith('{{') ? '{id}' : p)).join('/')}`));
+    for (const def of modules) {
+        const p = `api/${def.path}`;
+        for (const endpoint of [`GET ${p}/catalog`, `GET ${p}`, `POST ${p}`, `GET ${p}/{id}`, `PUT ${p}/{id}`, `DELETE ${p}/{id}`]) {
+            expect({ endpoint, called: called.has(endpoint) }).toEqual({ endpoint, called: true });
+        }
     }
 });
 
@@ -136,4 +152,12 @@ describe.each(requests.map(item => [item.fullName, item]))('%s', (name, item) =>
             .toEqual({ failures: [], body: undefined });
         expect(results.length).toBeGreaterThan(0);
     });
+});
+
+test('after the run, every module data file is back to its seed content', () => {
+    for (const def of modules) {
+        const before = JSON.parse(fs.readFileSync(path.join(SOURCE_DATA, `${def.key}.json`), 'utf8'));
+        expect({ module: def.key, ids: data.read(`${def.key}.json`).map(r => r.id) })
+            .toEqual({ module: def.key, ids: before.map(r => r.id) });
+    }
 });

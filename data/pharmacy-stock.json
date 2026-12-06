@@ -1,0 +1,12 @@
+[
+  {
+    "id": "PHA-112",
+    "drugName": "Insulina NPH",
+    "batchNumber": "LOTE-2024-X",
+    "laboratory": "Novo Nordisk",
+    "storageCondition": "Refrigerado",
+    "storageTemp": 4.5,
+    "expirationDate": "2026-08-30",
+    "expired": true
+  }
+]

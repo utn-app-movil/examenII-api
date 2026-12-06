@@ -1,0 +1,13 @@
+[
+  {
+    "id": "RNT-109",
+    "tenantName": "Sofía Rojas",
+    "province": "San José",
+    "propertyCode": "DEP-202",
+    "monthlyRent": 350000,
+    "deposit": 175000,
+    "startDate": "2025-02-01",
+    "endDate": "2026-02-01",
+    "totalDays": 365
+  }
+]

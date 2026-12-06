@@ -1,0 +1,11 @@
+[
+  {
+    "id": "PRD-202",
+    "productCode": "7441000111",
+    "name": "Café Molido 500g",
+    "category": "Abarrotes",
+    "price": 3000,
+    "taxRate": 13,
+    "finalPrice": 3390
+  }
+]

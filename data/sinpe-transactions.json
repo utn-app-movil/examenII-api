@@ -1,0 +1,11 @@
+[
+  {
+    "id": "SIN-771",
+    "originPhone": "88881111",
+    "recipientPhone": "87654321",
+    "recipientName": "Mariana Mora",
+    "amount": 15000,
+    "bank": "BNCR",
+    "sinpeDateTime": "2025-03-29 11:20"
+  }
+]

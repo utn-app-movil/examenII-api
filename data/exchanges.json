@@ -1,0 +1,10 @@
+[
+  {
+    "id": "EXC-302",
+    "originCurrency": "CRC",
+    "targetCurrency": "USD",
+    "amountOriginal": 51550,
+    "exchangeRate": 515.5,
+    "amountConverted": 100
+  }
+]

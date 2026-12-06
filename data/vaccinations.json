@@ -1,0 +1,10 @@
+[
+  {
+    "id": "VAC-101",
+    "patientName": "Elena Monge",
+    "vaccineName": "Tetánica",
+    "appliedDoses": 1,
+    "totalDoses": 3,
+    "nextDoseDate": "2025-09-29"
+  }
+]

@@ -1,0 +1,9 @@
+[
+  {
+    "id": "ENS-88",
+    "testName": "Prueba de PH",
+    "sampleCode": "SMP-2025-A",
+    "resultValue": 7.35,
+    "approved": true
+  }
+]

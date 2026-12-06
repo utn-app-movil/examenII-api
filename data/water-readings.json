@@ -1,0 +1,12 @@
+[
+  {
+    "id": "WAT-882",
+    "meterNumber": "MED-00948",
+    "province": "Alajuela",
+    "sector": "Sector Norte - Alajuela",
+    "previousReading": 1250,
+    "currentReading": 1285,
+    "consumptionM3": 35,
+    "estimatedCost": 17500
+  }
+]

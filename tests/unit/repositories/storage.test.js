@@ -1,15 +1,15 @@
 /**
- * fileManager + taskRepository against a temporary data directory.
+ * fileManager + crudRepository against a temporary data directory.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'taskmanager-storage-'));
+const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'examen2-storage-'));
 process.env.DATA_DIR = DATA_DIR;
 
 const fileManager = require('../../../src/utils/fileManager');
-const taskRepository = require('../../../src/repositories/taskRepository');
+const { createRepository, idNumber } = require('../../../src/repositories/crudRepository');
 
 const file = name => path.join(DATA_DIR, name);
 const readJson = name => JSON.parse(fs.readFileSync(file(name), 'utf8'));
@@ -89,45 +89,66 @@ describe('fileManager', () => {
     });
 });
 
-describe('taskRepository', () => {
+describe('crudRepository', () => {
 
-    const insert = (title = 't') => taskRepository.transaction(async (tasks, tx) => {
-        const task = { id: await taskRepository.nextId(tasks, tx), title };
-        tasks.push(task);
-        return task;
+    const repo = createRepository({ key: 'appointments', idPrefix: 'APP' });
+
+    const insert = (name = 't') => repo.transaction(async (records, tx) => {
+        const record = { id: await repo.nextId(records, tx), name };
+        records.push(record);
+        return record;
     });
 
-    test('ids start at 1 and the counter is persisted', async () => {
-        expect((await insert()).id).toBe(1);
-        expect((await insert()).id).toBe(2);
-        expect(readJson('sequences.json')).toEqual({ tasks: 2 });
+    test('stores data/<key>.json', () => {
+        expect(repo.fileName).toBe('appointments.json');
     });
 
-    test('ids are not reused after deleting the last task', async () => {
+    test('ids are PREFIX-001, PREFIX-002 and the counter is persisted per module', async () => {
+        expect((await insert()).id).toBe('APP-001');
+        expect((await insert()).id).toBe('APP-002');
+        expect(readJson('sequences.json')).toEqual({ appointments: 2 });
+    });
+
+    test('ids are not reused after deleting the last record', async () => {
         await insert();
         await insert();
-        await taskRepository.transaction(async tasks => { tasks.splice(1, 1); });
+        await repo.transaction(async records => { records.splice(1, 1); });
 
-        expect((await insert()).id).toBe(3);
+        expect((await insert()).id).toBe('APP-003');
     });
 
-    test('the counter never falls behind existing ids', async () => {
-        fs.writeFileSync(file('tasks.json'), JSON.stringify([{ id: 40 }]));
-        fs.writeFileSync(file('sequences.json'), JSON.stringify({ tasks: 3 }));
+    test('the counter never falls behind existing ids (seed / hand-edited files)', async () => {
+        fs.writeFileSync(file('appointments.json'), JSON.stringify([{ id: 'APP-040' }]));
+        fs.writeFileSync(file('sequences.json'), JSON.stringify({ appointments: 3, other: 7 }));
 
-        expect((await insert()).id).toBe(41);
+        expect((await insert()).id).toBe('APP-041');
+        expect(readJson('sequences.json')).toEqual({ appointments: 41, other: 7 });
+    });
+
+    test('ids keep growing past 999', async () => {
+        fs.writeFileSync(file('sequences.json'), JSON.stringify({ appointments: 999 }));
+        expect((await insert()).id).toBe('APP-1000');
+    });
+
+    test('concurrent creates get distinct ids', async () => {
+        const created = await Promise.all(Array.from({ length: 10 }, () => insert()));
+        expect(new Set(created.map(r => r.id)).size).toBe(10);
     });
 
     test('findAll / findById', async () => {
         await insert('a');
         await insert('b');
 
-        expect(await taskRepository.findAll()).toHaveLength(2);
-        expect((await taskRepository.findById('2')).title).toBe('b');
-        expect(await taskRepository.findById(9)).toBeNull();
+        expect(await repo.findAll()).toHaveLength(2);
+        expect((await repo.findById('APP-002')).name).toBe('b');
+        expect(await repo.findById('APP-009')).toBeNull();
     });
 
-    test('findAll returns [] when tasks.json does not exist', async () => {
-        await expect(taskRepository.findAll()).resolves.toEqual([]);
+    test('findAll returns [] when the file does not exist', async () => {
+        await expect(repo.findAll()).resolves.toEqual([]);
+    });
+
+    test.each([['APP-012', 12], ['DASH-5', 5], ['x', 0], [null, 0]])('idNumber(%p) = %p', (id, n) => {
+        expect(idNumber(id)).toBe(n);
     });
 });

@@ -1,7 +1,7 @@
 {
   "name": "examen2-api",
-  "version": "1.2.0",
-  "description": "Examen 2 REST API",
+  "version": "2.0.0",
+  "description": "Examen II REST API (27 módulos + login + catálogos para Room)",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
@@ -9,7 +9,11 @@
     "test": "jest --runInBand --coverage",
     "test:unit": "jest --runInBand tests/unit",
     "test:integration": "jest --runInBand tests/integration",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "docs": "node scripts/generate-docs.js",
+    "postman": "node scripts/generate-postman.js",
+    "generate": "npm run docs && npm run postman",
+    "seed": "node scripts/seed.js"
   },
   "engines": {
     "node": ">=18"
@@ -21,8 +25,7 @@
     ],
     "collectCoverageFrom": [
       "src/**/*.js",
-      "!src/server.js",
-      "!src/models/**"
+      "!src/server.js"
     ]
   },
   "dependencies": {

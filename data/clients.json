@@ -1,0 +1,14 @@
+[
+  {
+    "id": "CLI-501",
+    "companyName": "Tech Solutions CR",
+    "corporateId": "3101123456",
+    "province": "San José",
+    "canton": "Escazú",
+    "district": "San Rafael",
+    "services": [
+      "Desarrollo",
+      "Soporte"
+    ]
+  }
+]

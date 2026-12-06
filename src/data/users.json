@@ -1,0 +1,16 @@
+[
+  {
+    "id": "USR-001",
+    "name": "Juan Pérez",
+    "email": "estudiante@utn.ac.cr",
+    "role": "ADMIN",
+    "passwordHash": "scrypt$3f7f0b64af500e2e41fa238efdb10b0c$3dc01f16fb88a03775967c1c50a90656ab5418df0f99ecf6daae70ca98c96935abc9d4f6e0c9171f8b4f53eb92e74f2afd1399116b006a41c182e874c9bc2269"
+  },
+  {
+    "id": "USR-002",
+    "name": "Ana Solís",
+    "email": "profesor@utn.ac.cr",
+    "role": "USER",
+    "passwordHash": "scrypt$a2c3456e50f6c1ad53dc4ededb2eb9fe$da4cc517c5e78789c9a070cfc2695c2f80d540f69620964bdb252fc7232ee202137e82a19040db77ffa99d5266de6e91de90c5c6d97daa511dece1fc1386c39b"
+  }
+]

@@ -1,0 +1,11 @@
+[
+  {
+    "id": "BID-101",
+    "name": "María Fernández",
+    "articleCode": "ART-002",
+    "description": "Oferta por consola retro",
+    "bidAmount": 150,
+    "awarded": false,
+    "bidDateTime": "2025-03-20 14:00"
+  }
+]

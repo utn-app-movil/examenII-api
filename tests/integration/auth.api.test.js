@@ -1,0 +1,94 @@
+const request = require('supertest');
+const { useTempDataDir } = require('../helpers/testApp');
+
+const data = useTempDataDir('auth');
+const app = require('../../src/app');
+const jwt = require('../../src/utils/jwt');
+const config = require('../../src/config/env');
+
+afterAll(() => data.remove());
+afterEach(() => { process.env.AUTH_REQUIRED = 'true'; });
+
+describe('POST /api/auth/login', () => {
+
+    test('200 with token, user and session catalogs (spec response inside the envelope)', async () => {
+        const res = await request(app).post('/api/auth/login').send({ username: 'estudiante@utn.ac.cr', password: 'Password123!' });
+
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ responseCode: 'LOGIN_SUCCESS', message: 'Inicio de sesión exitoso.' });
+        expect(res.body.data.user).toEqual({ id: 'USR-001', name: 'Juan Pérez', email: 'estudiante@utn.ac.cr', role: 'ADMIN' });
+        expect(res.body.data.catalogs.currencies).toEqual(expect.arrayContaining([{ code: 'CRC', rate: 1 }, { code: 'USD', rate: 515.5 }]));
+        expect(res.body.data.catalogs.provinces).toHaveLength(7);
+        expect(res.body.data.token.split('.')).toHaveLength(3);
+    });
+
+    test('401 INVALID_CREDENTIALS', async () => {
+        const res = await request(app).post('/api/auth/login').send({ username: 'estudiante@utn.ac.cr', password: 'x' });
+        expect(res.status).toBe(401);
+        expect(res.body).toEqual({ data: null, responseCode: 'INVALID_CREDENTIALS', message: 'Usuario o contraseña incorrectos.' });
+    });
+
+    test('400 VALIDATION_ERROR with field list', async () => {
+        const res = await request(app).post('/api/auth/login').send({});
+        expect(res.status).toBe(400);
+        expect(res.body.responseCode).toBe('VALIDATION_ERROR');
+        expect(res.body.data.map(e => e.field)).toEqual(['username', 'password']);
+    });
+
+    test('400 INVALID_JSON for a malformed body', async () => {
+        const res = await request(app).post('/api/auth/login').set('Content-Type', 'application/json').send('{"username":');
+        expect(res.status).toBe(400);
+        expect(res.body.responseCode).toBe('INVALID_JSON');
+    });
+});
+
+describe('protected routes', () => {
+
+    test.each([
+        ['/api/territory/hierarchy'],
+        ['/api/appointments'],
+        ['/api/water-readings/catalog']
+    ])('%s without token -> 401 UNAUTHORIZED', async url => {
+        const res = await request(app).get(url);
+        expect(res.status).toBe(401);
+        expect(res.body.responseCode).toBe('UNAUTHORIZED');
+    });
+
+    test('invalid token -> 401 INVALID_TOKEN', async () => {
+        const res = await request(app).get('/api/appointments').set('Authorization', 'Bearer x.y.z');
+        expect(res.status).toBe(401);
+        expect(res.body.responseCode).toBe('INVALID_TOKEN');
+    });
+
+    test('expired token -> 401 TOKEN_EXPIRED', async () => {
+        const token = jwt.sign({ sub: 'USR-001' }, config.auth().secret, 60, Math.floor(Date.now() / 1000) - 120);
+        const res = await request(app).get('/api/appointments').set('Authorization', `Bearer ${token}`);
+        expect(res.status).toBe(401);
+        expect(res.body.responseCode).toBe('TOKEN_EXPIRED');
+    });
+
+    test('token from login grants access', async () => {
+        const login = await request(app).post('/api/auth/login').send({ username: 'profesor@utn.ac.cr', password: 'Password123!' });
+        const res = await request(app).get('/api/appointments').set('Authorization', `Bearer ${login.body.data.token}`);
+        expect(res.status).toBe(200);
+    });
+
+    test('AUTH_REQUIRED=false disables the check', async () => {
+        process.env.AUTH_REQUIRED = 'false';
+        expect((await request(app).get('/api/appointments')).status).toBe(200);
+    });
+});
+
+describe('other routes', () => {
+
+    test('unknown endpoint (authenticated) -> 404 ENDPOINT_NOT_FOUND', async () => {
+        process.env.AUTH_REQUIRED = 'false';
+        const res = await request(app).get('/api/nope');
+        expect(res.status).toBe(404);
+        expect(res.body.responseCode).toBe('ENDPOINT_NOT_FOUND');
+    });
+
+    test('unknown endpoint outside /api -> 404 without token', async () => {
+        expect((await request(app).get('/nope')).status).toBe(404);
+    });
+});

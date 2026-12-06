@@ -1,0 +1,10 @@
+[
+  {
+    "id": "INS-404",
+    "policyNumber": "POL-99283",
+    "insuredName": "Beatriz Castro",
+    "insurer": "INS",
+    "premium": 35000,
+    "coverage": 15000000
+  }
+]

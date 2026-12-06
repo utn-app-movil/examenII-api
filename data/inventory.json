@@ -1,0 +1,12 @@
+[
+  {
+    "id": "INV-042",
+    "barcode": "7441001234567",
+    "productName": "Monitor LED 24",
+    "currentStock": 5,
+    "minStock": 10,
+    "category": "Electrónica",
+    "warehouse": "Bodega Central San José",
+    "lowStockAlert": true
+  }
+]

@@ -1,5 +1,6 @@
 /**
- * Contract tests for docs/swagger.yaml:
+ * Contract tests for the OpenAPI document:
+ *  - docs/swagger.yaml is up to date with the generator (npm run docs)
  *  - the document is well formed and every $ref resolves
  *  - documented paths == implemented routes
  *  - every responseCode used in the code is documented
@@ -7,19 +8,24 @@
  *  - real API responses match the documented schema for their status code
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const request = require('supertest');
 const YAML = require('yamljs');
 
-const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'taskmanager-openapi-'));
-process.env.DATA_DIR = DATA_DIR;
+const { useTempDataDir, login, authorized } = require('../helpers/testApp');
+const { resolve } = require('../helpers/sampleVars');
 
+const data = useTempDataDir('openapi');
 const app = require('../../src/app');
+const modules = require('../../src/modules');
+const samples = require('../fixtures/moduleSamples');
+const { buildSpec } = require('../../src/docs/openapi');
 
 const ROOT = path.join(__dirname, '../..');
-const spec = YAML.load(path.join(ROOT, 'docs/swagger.yaml'));
+const spec = buildSpec();
 const METHODS = ['get', 'post', 'put', 'delete', 'patch'];
+
+afterAll(() => data.remove());
 
 /* ---------- helpers ---------- */
 function resolveRef(ref) {
@@ -58,7 +64,7 @@ function validate(value, schemaOrRef, where = '$') {
         number: actualType === 'number',
         boolean: actualType === 'boolean',
         array: actualType === 'array',
-        object: actualType === 'object'
+        object: actualType === 'object' && value !== null
     };
 
     if (schema.type && !typeOk[schema.type]) {
@@ -66,17 +72,13 @@ function validate(value, schemaOrRef, where = '$') {
         return errors;
     }
 
-    if (schema.enum && !schema.enum.includes(value)) {
-        errors.push(`${where}: ${JSON.stringify(value)} not in enum`);
-    }
-
-    if (schema.format === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-        errors.push(`${where}: ${value} is not a date`);
-    }
-
-    if (schema.minLength !== undefined && value.length < schema.minLength) {
-        errors.push(`${where}: shorter than ${schema.minLength}`);
-    }
+    if (schema.enum && !schema.enum.includes(value)) errors.push(`${where}: ${JSON.stringify(value)} not in enum`);
+    if (schema.format === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) errors.push(`${where}: ${value} is not a date`);
+    if (schema.pattern && typeof value === 'string' && !new RegExp(schema.pattern, 'i').test(value)) errors.push(`${where}: ${value} does not match ${schema.pattern}`);
+    if (schema.minLength !== undefined && value.length < schema.minLength) errors.push(`${where}: shorter than ${schema.minLength}`);
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) errors.push(`${where}: longer than ${schema.maxLength}`);
+    if (schema.minimum !== undefined && (schema.exclusiveMinimum ? value <= schema.minimum : value < schema.minimum)) errors.push(`${where}: below minimum`);
+    if (schema.maximum !== undefined && value > schema.maximum) errors.push(`${where}: above maximum`);
 
     if (schema.type === 'array' && schema.items) {
         value.forEach((item, i) => errors.push(...validate(item, schema.items, `${where}[${i}]`)));
@@ -96,16 +98,18 @@ function validate(value, schemaOrRef, where = '$') {
 
 function operations() {
     return Object.entries(spec.paths).flatMap(([p, item]) =>
-        METHODS.filter(m => item[m]).map(m => ({ path: p, method: m, op: item[m], item }))
+        METHODS.filter(m => item[m]).map(m => ({ path: p, method: m, op: item[m] }))
     );
 }
 
 function implementedRoutes() {
     const mounts = {
-        '/api/tasks': require('../../src/routes/taskRoutes'),
-        '/api/people': require('../../src/routes/peopleRoutes'),
-        '/api/products': require('../../src/routes/productRoutes')
+        '/api/auth': require('../../src/routes/authRoutes'),
+        '/api/territory': require('../../src/routes/territoryRoutes')
     };
+    const createCrudRouter = require('../../src/routes/crudRouter');
+    modules.forEach(def => { mounts[`/api/${def.path}`] = createCrudRouter(def); });
+
     return Object.entries(mounts).flatMap(([prefix, router]) =>
         router.stack.filter(layer => layer.route).flatMap(layer =>
             Object.keys(layer.route.methods).map(method => {
@@ -119,38 +123,44 @@ function implementedRoutes() {
 /* ---------- structure ---------- */
 describe('OpenAPI document', () => {
 
-    test('is OpenAPI 3.0 with info and servers', () => {
+    test('docs/swagger.yaml is up to date (run `npm run docs` after changing a module)', () => {
+        const file = YAML.load(path.join(ROOT, 'docs/swagger.yaml'));
+        expect(file).toEqual(JSON.parse(JSON.stringify(spec)));
+    });
+
+    test('is OpenAPI 3.0 with info, servers and bearer security', () => {
         expect(spec.openapi).toMatch(/^3\.0\.\d+$/);
         expect(spec.info.title).toBeTruthy();
-        expect(spec.info.version).toBeTruthy();
+        expect(spec.info.version).toBe(require('../../package.json').version);
         expect(spec.servers.length).toBeGreaterThan(0);
+        expect(spec.components.securitySchemes.bearerAuth).toMatchObject({ type: 'http', scheme: 'bearer' });
+        expect(spec.paths['/api/auth/login'].post.security).toEqual([]);
     });
 
     test('every $ref resolves', () => {
         const refs = collectRefs(spec);
-        expect(refs.length).toBeGreaterThan(0);
+        expect(refs.length).toBeGreaterThan(100);
         refs.forEach(ref => expect(() => resolveRef(ref)).not.toThrow());
     });
 
-    test('every operation is fully documented', () => {
+    test('every operation is fully documented with a unique operationId', () => {
         const ids = new Set();
         for (const { path: p, method, op } of operations()) {
             const name = `${method.toUpperCase()} ${p}`;
-            expect({ name, operationId: !!op.operationId }).toEqual({ name, operationId: true });
-            expect({ name, summary: !!op.summary, description: !!op.description, tags: !!(op.tags && op.tags.length) })
-                .toEqual({ name, summary: true, description: true, tags: true });
+            expect({ name, summary: !!op.summary, description: !!op.description, tags: !!(op.tags && op.tags.length), operationId: !!op.operationId })
+                .toEqual({ name, summary: true, description: true, tags: true, operationId: true });
             expect(ids.has(op.operationId)).toBe(false);
             ids.add(op.operationId);
 
             const success = Object.keys(op.responses).filter(code => /^2/.test(code));
-            expect({ name, success: success.length > 0 }).toEqual({ name, success: true });
-            expect({ name, has500: '500' in op.responses }).toEqual({ name, has500: true });
+            expect({ name, success: success.length > 0, has500: '500' in op.responses }).toEqual({ name, success: true, has500: true });
         }
     });
 
-    test('documented paths match the implemented routes', () => {
+    test('documented paths match the implemented routes (27 modules x 6 + login + 4 territory)', () => {
         const documented = operations().map(o => `${o.method.toUpperCase()} ${o.path}`).sort();
         expect(documented).toEqual(implementedRoutes().sort());
+        expect(documented).toHaveLength(27 * 6 + 1 + 4);
     });
 
     test('every responseCode used in the source code is in the ResponseCode enum', () => {
@@ -159,14 +169,14 @@ describe('OpenAPI document', () => {
             const full = path.join(dir, entry.name);
             if (entry.isDirectory()) return walk(full);
             const source = fs.readFileSync(full, 'utf8');
-            for (const m of source.matchAll(/'([A-Z][A-Z_]{3,})'/g)) codes.add(m[1]);
+            for (const m of source.matchAll(/(?:fail\(|AppError\([^)]*?, )'([A-Z][A-Z_]{3,})'|code: '([A-Z][A-Z_]{3,})', message/g)) codes.add(m[1] || m[2]);
+            for (const m of source.matchAll(/\d{3}, (?:[^,\]]+, )?'([A-Z][A-Z_]{3,})',/g)) codes.add(m[1]);
         });
         walk(path.join(ROOT, 'src'));
 
-        // Enum values that are not response codes
-        const ignore = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'MEDIUM', 'HIGH', 'CRITICAL', 'ENOENT'];
         const documented = spec.components.schemas.ResponseCode.enum;
-        const missing = [...codes].filter(c => !ignore.includes(c) && !documented.includes(c));
+        const missing = [...codes].filter(c => !documented.includes(c));
+        expect(codes.size).toBeGreaterThan(50);
         expect(missing).toEqual([]);
     });
 
@@ -174,13 +184,10 @@ describe('OpenAPI document', () => {
         let checked = 0;
         const check = (media, label) => {
             if (!media || !media.schema) return;
-            const examples = [];
-            if (media.example !== undefined) examples.push(['example', media.example]);
-            Object.entries(media.examples || {}).forEach(([k, ex]) => examples.push([k, deref(ex).value]));
-            for (const [name, value] of examples) {
+            const examples = media.example !== undefined ? [media.example] : [];
+            for (const value of examples) {
                 checked++;
-                expect({ at: `${label} (${name})`, errors: validate(value, media.schema) })
-                    .toEqual({ at: `${label} (${name})`, errors: [] });
+                expect({ at: label, errors: validate(value, media.schema) }).toEqual({ at: label, errors: [] });
             }
         };
 
@@ -191,28 +198,21 @@ describe('OpenAPI document', () => {
                 check(deref(response).content && deref(response).content['application/json'], `${label} ${code}`);
             }
         }
-        expect(checked).toBeGreaterThan(30);
+        for (const [name, schema] of Object.entries(spec.components.schemas)) {
+            if (schema.example !== undefined) {
+                checked++;
+                expect({ at: name, errors: validate(schema.example, schema) }).toEqual({ at: name, errors: [] });
+            }
+        }
+        expect(checked).toBeGreaterThan(27 * 4);
     });
 });
 
 /* ---------- real responses vs. documented schemas ---------- */
 describe('API responses match the documented schemas', () => {
 
-    const futureDate = '2099-01-01';
-    const taskBody = extra => ({
-        title: 'T', description: 'D', dueDate: futureDate, assignedTo: 'Juan Pérez', priority: 'LOW', productId: 1, ...extra
-    });
-
-    beforeAll(() => {
-        fs.writeFileSync(path.join(DATA_DIR, 'tasks.json'), '[]');
-        fs.writeFileSync(path.join(DATA_DIR, 'people.json'), JSON.stringify([{ id: 1, name: 'Juan Pérez' }]));
-        fs.writeFileSync(path.join(DATA_DIR, 'products.json'), JSON.stringify([
-            { id: 1, nombre: 'Mouse', categoria: 'X', precio: 1.5, cantidad: 3, fotoPath: '' },
-            { id: 2, nombre: 'Teclado', categoria: 'X', precio: 2, cantidad: 0, fotoPath: '' }
-        ]));
-    });
-
-    afterAll(() => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
+    let api;
+    beforeAll(async () => { api = authorized(app, await login(app)); });
 
     function schemaFor(specPath, method, status) {
         const op = spec.paths[specPath][method];
@@ -221,39 +221,48 @@ describe('API responses match the documented schemas', () => {
         return response.content['application/json'].schema;
     }
 
-    const cases = [
-        ['create', 'post', '/api/tasks', 'api/tasks', taskBody(), 201],
-        ['create subtask', 'post', '/api/tasks', 'api/tasks', taskBody({ parentTaskId: 1, productId: null }), 201],
-        ['create no stock', 'post', '/api/tasks', 'api/tasks', taskBody({ productId: 2 }), 400],
-        ['list', 'get', '/api/tasks', 'api/tasks', null, 200],
-        ['list bad status', 'get', '/api/tasks', 'api/tasks?status=DONE', null, 400],
-        ['get', 'get', '/api/tasks/{id}', 'api/tasks/1', null, 200],
-        ['get missing', 'get', '/api/tasks/{id}', 'api/tasks/999', null, 404],
-        ['start', 'put', '/api/tasks/{id}', 'api/tasks/1', { status: 'IN_PROGRESS' }, 200],
-        ['regress', 'put', '/api/tasks/{id}', 'api/tasks/1', { status: 'PENDING' }, 400],
-        ['close with open subtasks', 'put', '/api/tasks/{id}', 'api/tasks/1', { status: 'COMPLETED' }, 409],
-        ['cancel subtask', 'put', '/api/tasks/{id}', 'api/tasks/2', { status: 'CANCELLED', cancellationReason: 'x' }, 200],
-        ['update cancelled', 'put', '/api/tasks/{id}', 'api/tasks/2', { title: 'x' }, 409],
-        ['delete cancelled', 'delete', '/api/tasks/{id}', 'api/tasks/2', null, 409],
-        ['metrics', 'get', '/api/tasks/metrics', 'api/tasks/metrics', null, 200],
-        ['create to delete', 'post', '/api/tasks', 'api/tasks', taskBody(), 201],
-        ['delete', 'delete', '/api/tasks/{id}', 'api/tasks/3', null, 200],
-        ['people', 'get', '/api/people', 'api/people', null, 200],
-        ['person', 'get', '/api/people/{id}', 'api/people/1', null, 200],
-        ['person missing', 'get', '/api/people/{id}', 'api/people/9', null, 404],
-        ['products', 'get', '/api/products', 'api/products', null, 200],
-        ['product', 'get', '/api/products/{id}', 'api/products/1', null, 200],
-        ['product missing', 'get', '/api/products/{id}', 'api/products/9', null, 404]
-    ];
-
-    // Sequential: later cases depend on the tasks created by earlier ones.
-    test.each(cases)('%s', async (_, method, specPath, url, body, expectedStatus) => {
-        let call = request(app)[method](`/${url}`);
-        if (body) call = call.send(body);
+    async function check(method, specPath, url, body, expectedStatus, agent = api) {
+        let call = agent[method](url);
+        if (body !== undefined) call = call.send(body);
         const res = await call;
+        expect({ url, status: res.status }).toEqual({ url, status: expectedStatus });
+        expect({ url, errors: validate(res.body, schemaFor(specPath, method, res.status)) }).toEqual({ url, errors: [] });
+        return res;
+    }
 
-        expect({ status: res.status, body: res.body }).toMatchObject({ status: expectedStatus });
-        expect(validate(res.body, schemaFor(specPath, method, res.status))).toEqual([]);
+    test('auth and territory', async () => {
+        const plain = { post: u => request(app).post(u), get: u => request(app).get(u) };
+        await check('post', '/api/auth/login', '/api/auth/login', { username: 'estudiante@utn.ac.cr', password: 'Password123!' }, 200, plain);
+        await check('post', '/api/auth/login', '/api/auth/login', {}, 400, plain);
+        await check('post', '/api/auth/login', '/api/auth/login', { username: 'x', password: 'y' }, 401, plain);
+        await check('get', '/api/territory/hierarchy', '/api/territory/hierarchy', undefined, 401, plain);
+        await check('get', '/api/territory/hierarchy', '/api/territory/hierarchy', undefined, 200);
+        await check('get', '/api/territory/provinces', '/api/territory/provinces', undefined, 200);
+        await check('get', '/api/territory/provinces/{provinceId}/cantons', '/api/territory/provinces/1/cantons', undefined, 200);
+        await check('get', '/api/territory/provinces/{provinceId}/cantons', '/api/territory/provinces/0/cantons', undefined, 404);
+        await check('get', '/api/territory/cantons/{cantonId}/districts', '/api/territory/cantons/101/districts', undefined, 200);
+    });
+
+    test.each(modules.map(def => [def.path, def]))('/api/%s', async (_, def) => {
+        const base = `/api/${def.path}`;
+        const s = samples[def.key];
+
+        await check('get', `${base}/catalog`, `${base}/catalog`, undefined, 200);
+        const created = await check('post', base, base, resolve(s.create), 201);
+        const id = created.body.data.id;
+        await check('get', base, base, undefined, 200);
+        await check('get', `${base}/{id}`, `${base}/${id}`, undefined, 200);
+        await check('put', `${base}/{id}`, `${base}/${id}`, resolve(s.update), 200);
+        await check('post', base, base, {}, 400);
+        for (const [, body, status] of s.invalid) {
+            await check('post', base, base, resolve(body), status);
+        }
+        await check('delete', `${base}/{id}`, `${base}/${id}`, undefined, 200);
+        await check('get', `${base}/{id}`, `${base}/${id}`, undefined, 404);
+    });
+
+    test('invalid filter documented as 400', async () => {
+        await check('get', '/api/bids', '/api/bids?awarded=x', undefined, 400);
     });
 });
 
@@ -263,9 +272,10 @@ describe('documentation endpoints', () => {
         const res = await request(app).get(url);
         expect(res.status).toBe(200);
         expect(res.body.openapi).toBe(spec.openapi);
+        expect(Object.keys(res.body.paths)).toHaveLength(Object.keys(spec.paths).length);
     });
 
-    test('/openapi.yaml serves the YAML source', async () => {
+    test('/openapi.yaml serves YAML', async () => {
         const res = await request(app).get('/openapi.yaml');
         expect(res.status).toBe(200);
         expect(res.headers['content-type']).toMatch(/yaml/);
