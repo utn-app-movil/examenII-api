@@ -18,15 +18,15 @@ const SPEC_PATHS = [
     'trainings', 'vaccinations', 'vehicles', 'water-readings'
 ];
 
-/** Room tables required by section 3 of the specification. */
+/** Room tables required by section 3 of the specification (in that order; extra tables may follow). */
 const SPEC_TABLES = {
     appointments: ['tbl_especialidades', 'tbl_doctores'],
     bids: ['tbl_articulos', 'tbl_incremento_minimo'],
     clients: ['tbl_provincias', 'tbl_cantones', 'tbl_distritos', 'tbl_servicios'],
     dashboard: ['tbl_tipos_aporte', 'tbl_ano_fiscal'],
     'lab-tests': ['tbl_tipos_ensayo', 'tbl_rangos_tolerancia'],
-    events: ['tbl_provincias', 'tbl_sedes_eventos', 'tbl_categorias_evento'],
-    exchanges: ['tbl_monedas', 'tbl_tasas_cambio'],
+    events: ['tbl_provincias', 'tbl_cantones', 'tbl_distritos', 'tbl_sedes_eventos'],
+    exchanges: ['tbl_tasas_cambio', 'tbl_monedas'],
     flights: ['tbl_aeropuertos', 'tbl_modelos_avion'],
     inventory: ['tbl_categorias_prod', 'tbl_bodegas'],
     books: ['tbl_generos_literarios', 'tbl_politica_prestamo'],
@@ -34,19 +34,19 @@ const SPEC_TABLES = {
     campaigns: ['tbl_canales_difusion', 'tbl_limites_presupuesto'],
     prescriptions: ['tbl_farmacos', 'tbl_vias_administracion'],
     notifications: ['tbl_prioridades', 'tbl_canales_envio'],
-    payroll: ['tbl_puestos', 'tbl_porcentajes_ley'],
+    payroll: ['tbl_puestos', 'tbl_porcentajes_ley', 'tbl_tasas_cambio'],
     'insurance-payments': ['tbl_aseguradoras', 'tbl_coberturas_base'],
     'pharmacy-stock': ['tbl_laboratorios', 'tbl_condiciones_almacen'],
-    products: ['tbl_categorias_prod', 'tbl_tarifas_iva'],
+    products: ['tbl_categorias_prod', 'tbl_tarifas_iva', 'tbl_tasas_cambio'],
     recruitment: ['tbl_vacantes', 'tbl_grados_academicos'],
     recycling: ['tbl_materiales_reciclables', 'tbl_puntos_kg'],
-    rentals: ['tbl_provincias', 'tbl_propiedades', 'tbl_porcentaje_deposito'],
+    rentals: ['tbl_provincias', 'tbl_cantones', 'tbl_distritos', 'tbl_propiedades'],
     shipments: ['tbl_provincias', 'tbl_cantones', 'tbl_distritos', 'tbl_tarifas_envio'],
     'sinpe-transactions': ['tbl_bancos', 'tbl_limites_sinpe'],
     trainings: ['tbl_cursos', 'tbl_nota_minima'],
     vaccinations: ['tbl_catalogo_vacunas', 'tbl_intervalo_refuerzo'],
     vehicles: ['tbl_marcas', 'tbl_combustibles'],
-    'water-readings': ['tbl_provincias', 'tbl_sectores_medidor', 'tbl_tarifa_m3']
+    'water-readings': ['tbl_provincias', 'tbl_cantones', 'tbl_distritos', 'tbl_tarifa_m3']
 };
 
 /** Fields depending on the current date (not comparable with the static example). */
@@ -75,7 +75,7 @@ describe.each(modules.map(def => [def.path, def]))('%s', (_, def) => {
 
     test('catalog provides the Room tables of the specification, each with data', () => {
         const tables = Object.values(def.catalog).map(c => c.table);
-        expect(tables).toEqual(expect.arrayContaining(SPEC_TABLES[def.path]));
+        expect(tables.slice(0, SPEC_TABLES[def.path].length)).toEqual(SPEC_TABLES[def.path]);
 
         const data = resolveCatalog(def);
         Object.values(data).forEach(list => {

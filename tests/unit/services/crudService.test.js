@@ -131,9 +131,14 @@ describe('CRUD with JSON storage', () => {
         expect(updated).toMatchObject({ id: a.id, name: 'a', when: '2025-01-01', qty: 5, double: 10, createdAt: a.createdAt });
     });
 
-    test('update ignores a non-object body (keeps the record) and fails for unknown ids', async () => {
+    test('update rejects a non-object body (400, record unchanged), accepts {} and fails for unknown ids', async () => {
         const a = await create({ name: 'a' });
-        await expect(service.update(a.id, null)).resolves.toMatchObject({ name: 'a' });
+        for (const body of [null, [1], 'texto', 5]) {
+            await expect(service.update(a.id, body)).rejects.toMatchObject({
+                statusCode: 400, responseCode: 'VALIDATION_ERROR', data: [{ field: 'body', message: 'Debe ser un objeto JSON.' }]
+            });
+        }
+        await expect(service.update(a.id, {})).resolves.toMatchObject({ name: 'a' });
         await expect(service.update('THG-404', {})).rejects.toMatchObject({ statusCode: 404 });
     });
 

@@ -1,4 +1,4 @@
-const { text, provincesCatalog, resolveLocation, RULE } = require('./helpers');
+const { text, territoryCatalogs, resolveLocation, RULE } = require('./helpers');
 const { daysBetween } = require('../utils/dateUtils');
 
 module.exports = {
@@ -12,8 +12,10 @@ module.exports = {
 
     fields: {
         tenantName: text('Nombre del inquilino.'),
-        province: text('Provincia (tbl_provincias); debe coincidir con la de la propiedad.'),
-        propertyCode: text('Código de propiedad (tbl_propiedades).', { upper: true }),
+        province: text('Provincia (spnProvince, tbl_provincias); debe coincidir con la de la propiedad.'),
+        canton: text('Cantón de la provincia (spnCanton, tbl_cantones).'),
+        district: text('Distrito del cantón (spnDistrict, tbl_distritos).'),
+        propertyCode: text('Código de propiedad (spnProperty, tbl_propiedades).', { upper: true }),
         monthlyRent: { type: 'number', required: true, gt: 0, description: 'Renta mensual.' },
         deposit: { type: 'number', required: true, min: 0, description: 'Depósito de garantía; al menos el % mínimo de la renta (tbl_porcentaje_deposito).' },
         startDate: { type: 'date', required: true, description: 'Inicio del contrato (YYYY-MM-DD).' },
@@ -22,7 +24,7 @@ module.exports = {
     },
 
     catalog: {
-        provinces: provincesCatalog,
+        ...territoryCatalogs,
         properties: {
             table: 'tbl_propiedades',
             description: 'Inmuebles disponibles con su provincia.',
@@ -49,6 +51,8 @@ module.exports = {
 
     filters: {
         province: { field: 'province', op: 'eq', description: 'Provincia.' },
+        canton: { field: 'canton', op: 'eq', description: 'Cantón.' },
+        district: { field: 'district', op: 'eq', description: 'Distrito.' },
         propertyCode: { field: 'propertyCode', op: 'eq', description: 'Propiedad.' },
         minRent: { field: 'monthlyRent', op: 'gte', description: 'Renta mínima.' },
         maxRent: { field: 'monthlyRent', op: 'lte', description: 'Renta máxima.' },
@@ -59,6 +63,8 @@ module.exports = {
 
     businessRules: [
         RULE.province,
+        RULE.canton,
+        RULE.district,
         ['propertyCode debe existir en tbl_propiedades.', 'PROPERTY_NOT_FOUND'],
         ['La propiedad debe estar en la provincia seleccionada.', 'PROPERTY_PROVINCE_MISMATCH'],
         ['endDate debe ser posterior a startDate.', 'INVALID_DATE_RANGE'],
@@ -68,7 +74,7 @@ module.exports = {
     ],
 
     rules(e, ctx) {
-        resolveLocation(e, ctx);
+        resolveLocation(e, ctx, { canton: true, district: true });
 
         const property = ctx.lookup('properties', e.propertyCode, {
             by: 'code', code: 'PROPERTY_NOT_FOUND', message: `La propiedad '${e.propertyCode}' no existe.`
@@ -103,6 +109,8 @@ module.exports = {
         id: 'RNT-109',
         tenantName: 'Sofía Rojas',
         province: 'San José',
+        canton: 'San José Central',
+        district: 'Merced',
         propertyCode: 'DEP-202',
         monthlyRent: 350000.00,
         deposit: 175000.00,

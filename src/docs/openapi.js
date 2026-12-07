@@ -5,9 +5,17 @@
  */
 const modules = require('../modules');
 const territory = require('../data/territory');
+const currencyService = require('../services/currencyService');
 const { resolveCatalog } = require('../services/catalogService');
-const { filterType } = require('../services/crudService');
-const { sessionCatalogs } = require('../services/authService');
+const CrudService = require('../services/crudService');
+const { validateOrThrow } = require('../services/validation/fieldValidator');
+const authService = require('../services/authService');
+const territoryService = require('../services/territoryService');
+const { successMessages } = require('../controllers/crudController');
+const { HTTP_ERRORS, errorBody } = require('../utils/httpErrors');
+
+const { filterType, parseFilterValue } = CrudService;
+const { sessionCatalogs } = authService;
 const pkg = require('../../package.json');
 
 const ref = name => ({ $ref: `#/components/schemas/${name}` });
@@ -17,6 +25,7 @@ const responseRef = name => ({ $ref: `#/components/responses/${name}` });
 const COMMON_CODES = [
     'LOGIN_SUCCESS',
     'TERRITORY_FOUND',
+    'CURRENCY_RATES_FOUND',
     'CATALOG_FOUND',
     'RECORDS_FOUND',
     'RECORD_FOUND',
@@ -45,8 +54,42 @@ function moduleCodes(def) {
 }
 
 function allResponseCodes() {
-    return [...new Set([...COMMON_CODES, ...modules.flatMap(moduleCodes)])];
+    return [...new Set([...COMMON_CODES, ...Object.keys(HTTP_ERRORS), 'CURRENCY_RATES_FOUND', ...modules.flatMap(moduleCodes)])];
 }
+
+/* ---------- error examples ---------- */
+
+/** { data, responseCode, message } of the error thrown by fn (real text, not invented). */
+function thrown(fn) {
+    try {
+        fn();
+    } catch (error) {
+        return { data: error.data ?? null, responseCode: error.responseCode, message: error.message };
+    }
+    throw new Error('Se esperaba un error al generar el ejemplo.');
+}
+
+/**
+ * Error response with one named example per responseCode, so Swagger UI shows
+ * the real code and message for each case (instead of a placeholder).
+ * items: [summary, value]
+ */
+function errorContent(description, items) {
+    const examples = {};
+    for (const [summary, value] of items) {
+        let key = value.responseCode;
+        for (let n = 2; examples[key]; n++) key = `${value.responseCode}_${n}`;
+        examples[key] = { summary, value };
+    }
+    return { description, content: { 'application/json': { schema: ref('ErrorResponse'), examples } } };
+}
+
+const generic = (summary, code) => [summary, errorBody(code)];
+
+/** Example message for a rule whose text depends on the request values. */
+const ruleBody = (code, rule) => ({ data: null, responseCode: code, message: rule.charAt(0).toUpperCase() + rule.slice(1) });
+
+const INVALID_URL_ITEM = generic('Id con caracteres mal codificados (%)', 'INVALID_URL');
 
 /* ---------- schemas from field definitions ---------- */
 
@@ -208,11 +251,42 @@ function moduleOperations(def) {
     };
 
     const common = { 401: responseRef('Unauthorized'), 500: responseRef('ServerError') };
+    const messages = successMessages(def);
+    const service = new CrudService(def);
+    const rulesOf = status => (def.businessRules || [])
+        .filter(([, code, ruleStatus]) => code && code !== 'VALIDATION_ERROR' && (ruleStatus || 400) === status);
+
+    const validation = thrown(() => validateOrThrow(def.fields, {}));
+    const badRequest = errorContent(
+        'Datos inválidos o regla de negocio incumplida. `VALIDATION_ERROR` trae en `data` la lista `[{ field, message }]`; '
+        + 'los demás códigos traen `data: null`. En las reglas de negocio el mensaje real incluye los valores de la solicitud.',
+        [
+            ['Campos requeridos o con formato inválido', validation],
+            ['El cuerpo no es un objeto JSON', thrown(() => validateOrThrow(def.fields, []))],
+            generic('JSON mal formado', 'INVALID_JSON'),
+            ...rulesOf(400).map(([rule, code]) => [rule, ruleBody(code, rule)])
+        ]
+    );
+    const conflictItems = [
+        ...(def.unique || []).map(u => [`Valor duplicado: ${u.fields.join(' + ')}`, { data: null, responseCode: u.code, message: u.message }]),
+        ...rulesOf(409).map(([rule, code]) => [rule, ruleBody(code, rule)])
+    ];
+    const notFound = errorContent('No existe un registro con ese id (`RECORD_NOT_FOUND`).', [
+        ['Id inexistente', thrown(() => { throw service.notFound(`${def.idPrefix}-999`); })]
+    ]);
+    const idBadRequest = errorContent('La URL contiene caracteres mal codificados (`INVALID_URL`).', [INVALID_URL_ITEM]);
+    const bodyErrors = { 413: responseRef('PayloadTooLarge'), 415: responseRef('UnsupportedMediaType') };
     const writeErrors = {
-        400: responseRef('BadRequest'),
-        ...(conflicts ? { 409: responseRef('Conflict') } : {}),
+        400: badRequest,
+        ...(conflicts ? { 409: errorContent('Duplicado o conflicto con otro registro.', conflictItems) } : {}),
+        ...bodyErrors,
         ...common
     };
+
+    const filterError = Object.entries(def.filters || {})
+        .filter(([, filter]) => filterType(filter) !== 'string')
+        .map(([name, filter]) => thrown(() => parseFilterValue(name, filter, 'abc')))[0]
+        || { data: null, responseCode: 'INVALID_FILTER', message: "Filtro 'x' inválido: se esperaba un número." };
 
     const json = (schemaName, example) => ({
         content: { 'application/json': { schema: ref(schemaName), ...(example !== undefined ? { example } : {}) } }
@@ -232,7 +306,7 @@ function moduleOperations(def) {
                 description: `Llamar al iniciar ${def.activity}ListActivity / ${def.activity}CrudActivity y guardar cada lista en Room con @Upsert.\n\nTablas: ${Object.values(def.catalog).map(c => `\`${c.table}\``).join(', ')}.`,
                 operationId: `${id}Catalog`,
                 responses: {
-                    200: { description: 'Catálogo', ...json(`${N}CatalogResponse`) },
+                    200: { description: 'Catálogo', ...json(`${N}CatalogResponse`, { data: resolveCatalog(def), responseCode: 'CATALOG_FOUND', message: messages.CATALOG_FOUND }) },
                     ...common
                 }
             }
@@ -245,8 +319,8 @@ function moduleOperations(def) {
                 operationId: `${id}List`,
                 parameters: filters,
                 responses: {
-                    200: { description: 'Lista (vacía si nada coincide)', ...json(`${N}ListResponse`, { data: [def.example], responseCode: 'RECORDS_FOUND', message: `Lista de ${def.label.plural} obtenida correctamente.` }) },
-                    400: { description: 'Filtro inválido (`INVALID_FILTER`)', ...json('ErrorResponse') },
+                    200: { description: 'Lista (vacía si nada coincide)', ...json(`${N}ListResponse`, { data: [def.example], responseCode: 'RECORDS_FOUND', message: messages.RECORDS_FOUND }) },
+                    400: errorContent('Filtro inválido (`INVALID_FILTER`): el valor no tiene el tipo esperado.', [['Filtro con un valor inválido', filterError]]),
                     ...common
                 }
             },
@@ -257,7 +331,7 @@ function moduleOperations(def) {
                 operationId: `${id}Create`,
                 requestBody: { required: true, ...json(`${N}Input`, inputExample(def)) },
                 responses: {
-                    201: { description: 'Creado', ...json(`${N}Response`, { data: def.example, responseCode: 'RECORD_CREATED', message: 'Registro creado correctamente.' }) },
+                    201: { description: 'Creado', ...json(`${N}Response`, { data: def.example, responseCode: 'RECORD_CREATED', message: messages.RECORD_CREATED }) },
                     ...writeErrors
                 }
             }
@@ -270,8 +344,9 @@ function moduleOperations(def) {
                 operationId: `${id}GetById`,
                 parameters: [idParam],
                 responses: {
-                    200: { description: 'Encontrado', ...json(`${N}Response`) },
-                    404: responseRef('NotFound'),
+                    200: { description: 'Encontrado', ...json(`${N}Response`, { data: def.example, responseCode: 'RECORD_FOUND', message: messages.RECORD_FOUND }) },
+                    400: idBadRequest,
+                    404: notFound,
                     ...common
                 }
             },
@@ -283,9 +358,10 @@ function moduleOperations(def) {
                 parameters: [idParam],
                 requestBody: { required: true, ...json(`${N}Patch`, inputExample(def)) },
                 responses: {
-                    200: { description: 'Actualizado', ...json(`${N}Response`) },
-                    404: responseRef('NotFound'),
-                    ...writeErrors
+                    200: { description: 'Actualizado', ...json(`${N}Response`, { data: def.example, responseCode: 'RECORD_UPDATED', message: messages.RECORD_UPDATED }) },
+                    404: notFound,
+                    ...writeErrors,
+                    400: { ...badRequest, content: { 'application/json': { ...badRequest.content['application/json'], examples: { ...badRequest.content['application/json'].examples, INVALID_URL: { summary: INVALID_URL_ITEM[0], value: INVALID_URL_ITEM[1] } } } } }
                 }
             },
             delete: {
@@ -295,8 +371,9 @@ function moduleOperations(def) {
                 operationId: `${id}Delete`,
                 parameters: [idParam],
                 responses: {
-                    200: { description: 'Eliminado', ...json(`${N}Response`) },
-                    404: responseRef('NotFound'),
+                    200: { description: 'Eliminado', ...json(`${N}Response`, { data: def.example, responseCode: 'RECORD_DELETED', message: messages.RECORD_DELETED }) },
+                    400: idBadRequest,
+                    404: notFound,
                     ...common
                 }
             }
@@ -323,15 +400,23 @@ const territorySchemas = {
     Province: { type: 'object', description: 'Room: tbl_provincias', required: ['id', 'name'], properties: { id: { type: 'string', example: '1' }, name: { type: 'string', example: 'San José' } } },
     Canton: { type: 'object', description: 'Room: tbl_cantones', required: ['id', 'provinceId', 'name'], properties: { id: { type: 'string', example: '102' }, provinceId: { type: 'string', example: '1' }, name: { type: 'string', example: 'Escazú' } } },
     District: { type: 'object', description: 'Room: tbl_distritos', required: ['id', 'cantonId', 'name'], properties: { id: { type: 'string', example: '10203' }, cantonId: { type: 'string', example: '102' }, name: { type: 'string', example: 'San Rafael' } } },
-    TerritoryHierarchy: {
+    DistrictNode: { type: 'object', required: ['id', 'name'], properties: { id: { type: 'string', example: '10101' }, name: { type: 'string', example: 'Carmen' } } },
+    CantonNode: {
         type: 'object',
-        description: 'Catálogo territorial completo en listas planas (7 provincias, 84 cantones, 491 distritos).',
-        required: ['provinces', 'cantons', 'districts'],
-        properties: {
-            provinces: { type: 'array', items: ref('Province') },
-            cantons: { type: 'array', items: ref('Canton') },
-            districts: { type: 'array', items: ref('District') }
-        }
+        description: 'Cantón con sus distritos (tbl_cantones.provinceId = id de la provincia padre; tbl_distritos.cantonId = id de este cantón).',
+        required: ['id', 'name', 'districts'],
+        properties: { id: { type: 'string', example: '101' }, name: { type: 'string', example: 'San José Central' }, districts: { type: 'array', items: ref('DistrictNode') } }
+    },
+    ProvinceNode: {
+        type: 'object',
+        description: 'Provincia con sus cantones y distritos.',
+        required: ['id', 'name', 'cantons'],
+        properties: { id: { type: 'string', example: '1' }, name: { type: 'string', example: 'San José' }, cantons: { type: 'array', items: ref('CantonNode') } }
+    },
+    TerritoryHierarchy: {
+        type: 'array',
+        description: 'Catálogo territorial completo (7 provincias, 84 cantones, 491 distritos) en forma jerárquica. La app lo aplana en tbl_provincias, tbl_cantones y tbl_distritos.',
+        items: ref('ProvinceNode')
     },
     TerritoryResponse: envelope(ref('TerritoryHierarchy'), 'Catálogo territorial.'),
     ProvinceListResponse: envelope({ type: 'array', items: ref('Province') }, 'Provincias.'),
@@ -359,16 +444,24 @@ const authSchemas = {
             role: { type: 'string', enum: ['ADMIN', 'USER'], example: 'ADMIN' }
         }
     },
+    CurrencyRate: {
+        type: 'object',
+        description: 'Room: tbl_tasas_cambio. Colones (CRC) por unidad de la moneda.',
+        required: ['code', 'name', 'rate'],
+        properties: {
+            code: { type: 'string', example: 'USD' },
+            name: { type: 'string', example: 'Dólar Estadounidense' },
+            rate: { type: 'number', example: 515.5 }
+        }
+    },
+    CurrencyRateListResponse: envelope({ type: 'array', items: ref('CurrencyRate') }, 'Tipos de cambio oficiales.'),
     SessionCatalogs: {
         type: 'object',
-        description: 'Room: master_catalogs. Tipos de cambio y provincias.',
+        description: 'Catálogos globales: currencies -> tbl_tasas_cambio; provinces (con cantones y distritos) -> tbl_provincias, tbl_cantones, tbl_distritos.',
         required: ['currencies', 'provinces'],
         properties: {
-            currencies: {
-                type: 'array',
-                items: { type: 'object', required: ['code', 'rate'], properties: { code: { type: 'string' }, rate: { type: 'number' } } }
-            },
-            provinces: { type: 'array', items: ref('Province') }
+            currencies: { type: 'array', items: ref('CurrencyRate') },
+            provinces: ref('TerritoryHierarchy')
         }
     },
     LoginData: {
@@ -383,6 +476,14 @@ const authSchemas = {
     LoginResponse: envelope(ref('LoginData'), 'Sesión iniciada.')
 };
 
+/** Two provinces with their first cantons / districts, for examples. */
+function territoryExample() {
+    return territory.hierarchy.slice(0, 2).map(p => ({
+        ...p,
+        cantons: p.cantons.slice(0, 2).map(c => ({ ...c, districts: c.districts.slice(0, 3) }))
+    }));
+}
+
 function staticPaths() {
     const json = (schemaName, example) => ({
         content: { 'application/json': { schema: ref(schemaName), ...(example !== undefined ? { example } : {}) } }
@@ -395,7 +496,7 @@ function staticPaths() {
             post: {
                 tags: ['Autenticación'],
                 summary: 'Iniciar sesión',
-                description: 'Público. Devuelve el token JWT, el usuario y los catálogos globales (tipos de cambio y provincias) para guardar en Room (user_session, master_catalogs).\n\nUsuarios de prueba: `estudiante@utn.ac.cr` (ADMIN) y `profesor@utn.ac.cr` (USER), contraseña `Password123!`.',
+                description: 'Público. Devuelve el token JWT, el usuario y los catálogos globales para guardar en Room: user_session, tbl_tasas_cambio (code, name, rate) y la jerarquía territorial completa (tbl_provincias, tbl_cantones, tbl_distritos). El ejemplo muestra solo parte de la jerarquía.\n\nUsuarios de prueba: `estudiante@utn.ac.cr` (ADMIN) y `profesor@utn.ac.cr` (USER), contraseña `Password123!`.',
                 operationId: 'authLogin',
                 security: [],
                 requestBody: { required: true, ...json('LoginRequest', { username: 'estudiante@utn.ac.cr', password: 'Password123!' }) },
@@ -406,15 +507,39 @@ function staticPaths() {
                             data: {
                                 token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJVU1ItMDAxIn0.firma',
                                 user: { id: 'USR-001', name: 'Juan Pérez', email: 'estudiante@utn.ac.cr', role: 'ADMIN' },
-                                catalogs: { currencies: sessionCatalogs().currencies, provinces: territory.provinces.slice(0, 2) }
+                                catalogs: { currencies: sessionCatalogs().currencies, provinces: territoryExample() }
                             },
                             responseCode: 'LOGIN_SUCCESS',
                             message: 'Inicio de sesión exitoso.'
                         })
                     },
-                    400: responseRef('BadRequest'),
-                    401: { description: 'Usuario o contraseña incorrectos (`INVALID_CREDENTIALS`)', ...json('ErrorResponse') },
+                    400: errorContent('Faltan datos o no son texto (`VALIDATION_ERROR`, `data` = errores por campo), o JSON mal formado (`INVALID_JSON`).', [
+                        ['Usuario y contraseña vacíos', thrown(() => authService.login({}))],
+                        ['Valores que no son texto', thrown(() => authService.login({ username: 'estudiante@utn.ac.cr', password: 123 }))],
+                        generic('JSON mal formado', 'INVALID_JSON')
+                    ]),
+                    401: errorContent(
+                        'Usuario o contraseña incorrectos (`INVALID_CREDENTIALS`). La respuesta es idéntica si el usuario no existe o si la contraseña es incorrecta. La contraseña distingue mayúsculas y espacios; el usuario no distingue mayúsculas.',
+                        [['Usuario inexistente o contraseña incorrecta', { data: null, responseCode: 'INVALID_CREDENTIALS', message: 'Usuario o contraseña incorrectos.' }]]
+                    ),
+                    413: responseRef('PayloadTooLarge'),
+                    415: responseRef('UnsupportedMediaType'),
                     500: responseRef('ServerError')
+                }
+            }
+        },
+        '/api/currencies/rates': {
+            get: {
+                tags: ['Monedas'],
+                summary: 'Tipos de cambio oficiales',
+                description: 'Sincronización periódica de tbl_tasas_cambio (code, name, rate). La tasa es la cantidad de colones por unidad de la moneda; CRC = 1.',
+                operationId: 'currencyRates',
+                responses: {
+                    200: {
+                        description: 'Tipos de cambio',
+                        ...json('CurrencyRateListResponse', { data: currencyService.rates(), responseCode: 'CURRENCY_RATES_FOUND', message: 'Tipos de cambio obtenidos correctamente.' })
+                    },
+                    ...common
                 }
             }
         },
@@ -422,9 +547,15 @@ function staticPaths() {
             get: {
                 tags: tag,
                 summary: 'Catálogo territorial completo',
-                description: 'Provincias, cantones y distritos de Costa Rica en listas planas, listas para tbl_provincias, tbl_cantones y tbl_distritos (spinners en cascada).',
+                description: 'Sincronización periódica del territorio: provincias -> cantones -> distritos (misma forma que catalogs.provinces del login). La app lo aplana en tbl_provincias, tbl_cantones (provinceId) y tbl_distritos (cantonId) para los DropdownLists en cascada spnProvince, spnCanton y spnDistrict. El ejemplo muestra solo parte de la jerarquía.',
                 operationId: 'territoryHierarchy',
-                responses: { 200: { description: 'Catálogo territorial', ...json('TerritoryResponse') }, ...common }
+                responses: {
+                    200: {
+                        description: 'Catálogo territorial',
+                        ...json('TerritoryResponse', { data: territoryExample(), responseCode: 'TERRITORY_FOUND', message: 'Catálogo territorial obtenido correctamente.' })
+                    },
+                    ...common
+                }
             }
         },
         '/api/territory/provinces': {
@@ -433,7 +564,7 @@ function staticPaths() {
                 summary: 'Provincias',
                 description: 'Lista de provincias.',
                 operationId: 'territoryProvinces',
-                responses: { 200: { description: 'Provincias', ...json('ProvinceListResponse') }, ...common }
+                responses: { 200: { description: 'Provincias', ...json('ProvinceListResponse', { data: territory.provinces, responseCode: 'RECORDS_FOUND', message: 'Provincias obtenidas correctamente.' }) }, ...common }
             }
         },
         '/api/territory/provinces/{provinceId}/cantons': {
@@ -443,7 +574,11 @@ function staticPaths() {
                 description: 'Cantones cuyo provinceId coincide.',
                 operationId: 'territoryCantons',
                 parameters: [{ name: 'provinceId', in: 'path', required: true, schema: { type: 'string' }, example: '1' }],
-                responses: { 200: { description: 'Cantones', ...json('CantonListResponse') }, 404: responseRef('NotFound'), ...common }
+                responses: {
+                    200: { description: 'Cantones', ...json('CantonListResponse', { data: territoryService.cantonsByProvince('1').slice(0, 3), responseCode: 'RECORDS_FOUND', message: 'Cantones obtenidos correctamente.' }) },
+                    404: errorContent('La provincia no existe (`PROVINCE_NOT_FOUND`).', [['Provincia inexistente', thrown(() => territoryService.cantonsByProvince('9'))]]),
+                    ...common
+                }
             }
         },
         '/api/territory/cantons/{cantonId}/districts': {
@@ -453,17 +588,17 @@ function staticPaths() {
                 description: 'Distritos cuyo cantonId coincide.',
                 operationId: 'territoryDistricts',
                 parameters: [{ name: 'cantonId', in: 'path', required: true, schema: { type: 'string' }, example: '102' }],
-                responses: { 200: { description: 'Distritos', ...json('DistrictListResponse') }, 404: responseRef('NotFound'), ...common }
+                responses: {
+                    200: { description: 'Distritos', ...json('DistrictListResponse', { data: territoryService.districtsByCanton('102'), responseCode: 'RECORDS_FOUND', message: 'Distritos obtenidos correctamente.' }) },
+                    404: errorContent('El cantón no existe (`CANTON_NOT_FOUND`).', [['Cantón inexistente', thrown(() => territoryService.districtsByCanton('999'))]]),
+                    ...common
+                }
             }
         }
     };
 }
 
 /* ---------- document ---------- */
-
-function errorResponse(description) {
-    return { description, content: { 'application/json': { schema: ref('ErrorResponse') } } };
-}
 
 function buildSpec() {
     const moduleTable = modules.map((def, i) =>
@@ -483,8 +618,9 @@ function buildSpec() {
             properties: {
                 data: { type: 'array', nullable: true, items: ref('FieldError'), description: 'Lista de errores por campo en VALIDATION_ERROR; null en los demás casos.' },
                 responseCode: ref('ResponseCode'),
-                message: { type: 'string' }
-            }
+                message: { type: 'string', minLength: 1, description: 'Mensaje en español para mostrar al usuario.' }
+            },
+            example: errorBody('INTERNAL_ERROR')
         },
         ...authSchemas,
         ...territorySchemas
@@ -507,7 +643,18 @@ function buildSpec() {
                 '`POST /api/auth/login` devuelve un JWT. Todas las demás rutas `/api/*` requieren `Authorization: Bearer <token>` (401 `UNAUTHORIZED` / `INVALID_TOKEN` / `TOKEN_EXPIRED`).',
                 '',
                 '## Formato de respuesta',
-                'Toda respuesta (éxito o error) usa el sobre `{ "data": ..., "responseCode": "CODIGO", "message": "Texto" }`. La app debe decidir según `responseCode`.',
+                'Toda respuesta (éxito o error) usa el sobre `{ "data": ..., "responseCode": "CODIGO", "message": "Texto" }`. La app debe decidir según `responseCode`; `message` (en español) se puede mostrar al usuario. En una respuesta de error `responseCode` y `message` nunca vienen vacíos.',
+                '',
+                '### Errores generales (cualquier endpoint)',
+                '| HTTP | responseCode | message |',
+                '|---|---|---|',
+                ...Object.entries(HTTP_ERRORS).map(([code, [status, message]]) => `| ${status} | \`${code}\` | ${message} |`),
+                '',
+                'Además, cada módulo tiene sus códigos de regla de negocio (400 / 409), `VALIDATION_ERROR` (400, `data` = `[{ field, message }]`), `INVALID_FILTER` (400) y `RECORD_NOT_FOUND` (404); cada operación muestra ejemplos de sus respuestas de error.',
+                '',
+                '## Catálogos globales (al iniciar sesión)',
+                '- `catalogs.currencies` del login y `GET /api/currencies/rates` -> `tbl_tasas_cambio` (code, name, rate).',
+                '- `catalogs.provinces` del login y `GET /api/territory/hierarchy` -> `tbl_provincias`, `tbl_cantones`, `tbl_distritos` (DropdownLists en cascada spnProvince / spnCanton / spnDistrict).',
                 '',
                 '## Flujo por Activity',
                 '1. Al abrir la Activity: `GET /api/{modulo}/catalog` y `@Upsert` de cada lista en Room.',
@@ -536,6 +683,7 @@ function buildSpec() {
         security: [{ bearerAuth: [] }],
         tags: [
             { name: 'Autenticación', description: 'Inicio de sesión' },
+            { name: 'Monedas', description: 'Tipos de cambio oficiales (tbl_tasas_cambio)' },
             { name: 'Territorio', description: 'Provincias, cantones y distritos' },
             ...modules.map(def => ({ name: `${def.activity} - ${def.title}`, description: `${def.activity}ListActivity / ${def.activity}CrudActivity` }))
         ],
@@ -545,11 +693,14 @@ function buildSpec() {
                 bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }
             },
             responses: {
-                BadRequest: errorResponse('Datos inválidos (`VALIDATION_ERROR`, `data` = errores por campo) o regla de negocio incumplida (ver la tabla de reglas)'),
-                Unauthorized: errorResponse('Falta el token o no es válido (`UNAUTHORIZED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`)'),
-                NotFound: errorResponse('No existe (`RECORD_NOT_FOUND`)'),
-                Conflict: errorResponse('Duplicado o conflicto con otro registro (ver la tabla de reglas)'),
-                ServerError: errorResponse('Error interno (`INTERNAL_ERROR`)')
+                Unauthorized: errorContent('Falta el token o no es válido. Volver a iniciar sesión.', [
+                    generic('Sin encabezado Authorization: Bearer', 'UNAUTHORIZED'),
+                    generic('Token mal formado o con firma inválida', 'INVALID_TOKEN'),
+                    generic('Token vencido', 'TOKEN_EXPIRED')
+                ]),
+                PayloadTooLarge: errorContent('El cuerpo supera 100 KB (`PAYLOAD_TOO_LARGE`).', [generic('Cuerpo demasiado grande', 'PAYLOAD_TOO_LARGE')]),
+                UnsupportedMediaType: errorContent('Charset o Content-Encoding no soportado (`UNSUPPORTED_MEDIA_TYPE`).', [generic('Charset o codificación no soportados', 'UNSUPPORTED_MEDIA_TYPE')]),
+                ServerError: errorContent('Error interno (`INTERNAL_ERROR`). No incluye detalles técnicos; el servidor lo registra en su log.', [generic('Error inesperado', 'INTERNAL_ERROR')])
             },
             schemas
         }

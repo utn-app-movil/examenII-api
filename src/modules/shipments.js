@@ -47,6 +47,8 @@ module.exports = {
 
     filters: {
         province: { field: 'province', op: 'eq', description: 'Provincia de destino.' },
+        canton: { field: 'canton', op: 'eq', description: 'Cantón.' },
+        district: { field: 'district', op: 'eq', description: 'Distrito.' },
         status: { field: 'status', op: 'eq', description: 'Estado.' },
         recipient: { field: 'recipient', op: 'contains', description: 'Destinatario (contiene).' }
     },

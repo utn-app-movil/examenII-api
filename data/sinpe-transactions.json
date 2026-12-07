@@ -4,8 +4,8 @@
     "originPhone": "88881111",
     "recipientPhone": "87654321",
     "recipientName": "Mariana Mora",
+    "bankName": "BAC Credomatic",
     "amount": 15000,
-    "bank": "BNCR",
     "sinpeDateTime": "2025-03-29 11:20"
   }
 ]

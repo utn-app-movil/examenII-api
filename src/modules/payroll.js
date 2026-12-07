@@ -1,4 +1,4 @@
-const { text } = require('./helpers');
+const { text, exchangeRatesCatalog } = require('./helpers');
 const { round2 } = require('../utils/numberUtils');
 
 module.exports = {
@@ -39,7 +39,8 @@ module.exports = {
                 { code: 'CCSS', name: 'CCSS (SEM 5.50% + IVM 4.17% + LPT 1.00%)', percentage: 10.67, active: true },
                 { code: 'RENTA', name: 'Impuesto sobre la renta', percentage: 10.00, active: false }
             ]
-        }
+        },
+        exchangeRates: exchangeRatesCatalog
     },
 
     filters: {

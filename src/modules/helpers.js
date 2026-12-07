@@ -3,6 +3,7 @@
  */
 const territory = require('../data/territory');
 const { sameText } = require('../utils/textUtils');
+const { exchangeRates } = require('../data/shared');
 
 /* ---------- catalog entries (Room tables) ---------- */
 
@@ -29,6 +30,13 @@ const territoryCatalogs = {
     provinces: provincesCatalog,
     cantons: cantonsCatalog,
     districts: districtsCatalog
+};
+
+/** tbl_tasas_cambio (same rows as GET /api/currencies/rates). */
+const exchangeRatesCatalog = {
+    table: 'tbl_tasas_cambio',
+    description: 'Tasa oficial de cambio: colones (CRC) por unidad de cada moneda (code, name, rate).',
+    data: exchangeRates
 };
 
 /* ---------- reusable field definitions ---------- */
@@ -75,6 +83,7 @@ function resolveLocation(entity, ctx, { canton = false, district = false } = {})
 module.exports = {
     provincesCatalog,
     territoryCatalogs,
+    exchangeRatesCatalog,
     text,
     optionalText,
     resolveLocation,

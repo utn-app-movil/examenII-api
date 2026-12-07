@@ -1,4 +1,4 @@
-const { text, optionalText } = require('./helpers');
+const { text } = require('./helpers');
 const { round2 } = require('../utils/numberUtils');
 
 const phone = description => ({ type: 'string', required: true, pattern: /^\d{8}$/, patternMessage: 'El teléfono debe tener exactamente 8 dígitos.', description });
@@ -16,8 +16,8 @@ module.exports = {
         originPhone: phone('Teléfono origen (8 dígitos).'),
         recipientPhone: phone('Teléfono destino (8 dígitos), distinto del origen.'),
         recipientName: text('Nombre del destinatario.'),
+        bankName: text('Entidad bancaria (DropdownList, tbl_bancos). Se acepta el nombre o el código; se guarda el nombre.'),
         amount: { type: 'number', required: true, gt: 0, description: 'Monto en colones (> 0) dentro del límite diario.' },
-        bank: optionalText('Banco del destinatario (tbl_bancos, código o nombre). Se guarda el código.'),
         sinpeDateTime: { type: 'datetime', computed: true, description: 'Fecha y hora de la transacción (YYYY-MM-DD HH:mm), asignada por el servidor al crear.' }
     },
 
@@ -50,6 +50,7 @@ module.exports = {
             test: (t, value) => t.originPhone === value || t.recipientPhone === value
         },
         originPhone: { field: 'originPhone', op: 'eq', description: 'Teléfono origen.' },
+        bankName: { field: 'bankName', op: 'eq', description: 'Entidad bancaria.' },
         date: { field: 'sinpeDateTime', op: 'date', description: 'Día (YYYY-MM-DD).' }
     },
 
@@ -58,7 +59,7 @@ module.exports = {
     businessRules: [
         ['originPhone y recipientPhone deben tener exactamente 8 dígitos; amount > 0.', 'VALIDATION_ERROR'],
         ['originPhone y recipientPhone deben ser diferentes.', 'SAME_PHONE_NUMBER'],
-        ['bank, si se envía, debe existir en tbl_bancos.', 'BANK_NOT_FOUND'],
+        ['bankName es requerido y debe existir en tbl_bancos.', 'BANK_NOT_FOUND'],
         ['La suma de transferencias del teléfono origen en el día (incluida esta) no puede superar el límite diario de tbl_limites_sinpe (100 000).', 'DAILY_LIMIT_EXCEEDED'],
         ['sinpeDateTime = fecha y hora actual al crear (no cambia al editar).', null]
     ],
@@ -68,11 +69,9 @@ module.exports = {
             ctx.fail('SAME_PHONE_NUMBER', 'El teléfono origen y el destino deben ser diferentes.');
         }
 
-        if (e.bank !== null) {
-            e.bank = ctx.lookup('banks', e.bank, {
-                by: ['code', 'name'], code: 'BANK_NOT_FOUND', message: `El banco '${e.bank}' no existe.`
-            }).code;
-        }
+        e.bankName = ctx.lookup('banks', e.bankName, {
+            by: ['name', 'code'], code: 'BANK_NOT_FOUND', message: `El banco '${e.bankName}' no existe.`
+        }).name;
 
         const { dailyLimit } = ctx.catalog.sinpeLimits[0];
         const day = (ctx.previous?.sinpeDateTime ?? ctx.now).slice(0, 10);
@@ -95,8 +94,8 @@ module.exports = {
         originPhone: '88881111',
         recipientPhone: '87654321',
         recipientName: 'Mariana Mora',
+        bankName: 'BAC Credomatic',
         amount: 15000.00,
-        bank: 'BNCR',
         sinpeDateTime: '2025-03-29 11:20'
     }
 };

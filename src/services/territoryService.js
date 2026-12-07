@@ -1,9 +1,13 @@
 const territory = require('../data/territory');
 const AppError = require('../utils/AppError');
 
-/** GET /api/territory/hierarchy: flat lists ready for Room (tbl_provincias, tbl_cantones, tbl_distritos). */
+/**
+ * GET /api/territory/hierarchy: provinces -> cantons -> districts (same shape as
+ * the login's catalogs.provinces). The app flattens it into tbl_provincias,
+ * tbl_cantones (provinceId) and tbl_distritos (cantonId).
+ */
 function hierarchy() {
-    return structuredClone(territory);
+    return structuredClone(territory.hierarchy);
 }
 
 function provinces() {

@@ -1,6 +1,6 @@
 const config = require('../config/env');
 const jwt = require('../utils/jwt');
-const AppError = require('../utils/AppError');
+const { httpError } = require('../utils/httpErrors');
 
 /**
  * Requires "Authorization: Bearer <token>" (from POST /api/auth/login).
@@ -16,11 +16,7 @@ module.exports = (req, res, next) => {
     const [scheme, token] = String(req.headers.authorization || '').trim().split(/\s+/);
 
     if (!/^bearer$/i.test(scheme || '') || !token) {
-        return next(new AppError(
-            'Se requiere autenticación: envíe el encabezado Authorization: Bearer <token>.',
-            'UNAUTHORIZED',
-            401
-        ));
+        return next(httpError('UNAUTHORIZED'));
     }
 
     try {

@@ -1,4 +1,4 @@
-const { text, optionalText } = require('./helpers');
+const { text } = require('./helpers');
 const { currentYear } = require('../utils/dateUtils');
 
 module.exports = {
@@ -13,11 +13,11 @@ module.exports = {
     fields: {
         title: text('Título.', { maxLength: 255 }),
         author: text('Autor.'),
+        genre: text('Género literario (DropdownList, tbl_generos_literarios).'),
         isbn: { type: 'string', required: true, pattern: /^(?:(?:\d[- ]?){9}[\dX]|(?:\d[- ]?){12}\d)$/i, patternMessage: 'ISBN inválido (10 o 13 dígitos, guiones opcionales).', description: 'ISBN-10 o ISBN-13.' },
         pages: { type: 'integer', required: true, gt: 0, description: 'Número de páginas (> 0).' },
         publishYear: { type: 'integer', required: true, min: 1500, max: () => currentYear(), description: 'Año de publicación, entre 1500 y el año actual.' },
-        genre: optionalText('Género literario (tbl_generos_literarios).'),
-        loanDays: { type: 'integer', computed: true, nullable: true, description: 'Días de préstamo sugeridos según el género (tbl_politica_prestamo); null sin género.' }
+        loanDays: { type: 'integer', computed: true, description: 'Días de préstamo sugeridos según el género (tbl_politica_prestamo).' }
     },
 
     catalog: {
@@ -61,30 +61,28 @@ module.exports = {
 
     businessRules: [
         ['publishYear debe estar entre 1500 y el año actual; pages > 0.', 'VALIDATION_ERROR'],
-        ['genre, si se envía, debe existir en tbl_generos_literarios.', 'GENRE_NOT_FOUND'],
+        ['genre es requerido y debe existir en tbl_generos_literarios.', 'GENRE_NOT_FOUND'],
         ['loanDays se toma de tbl_politica_prestamo según el género (calculado).', null]
     ],
 
     rules(e, ctx) {
-        if (e.genre !== null) {
-            e.genre = ctx.lookup('literaryGenres', e.genre, {
-                code: 'GENRE_NOT_FOUND', message: `El género '${e.genre}' no existe.`
-            }).name;
-        }
+        e.genre = ctx.lookup('literaryGenres', e.genre, {
+            code: 'GENRE_NOT_FOUND', message: `El género '${e.genre}' no existe.`
+        }).name;
     },
 
     compute(e, ctx) {
-        e.loanDays = ctx.catalog.loanPolicies.find(p => p.genre === e.genre)?.loanDays ?? null;
+        e.loanDays = ctx.catalog.loanPolicies.find(p => p.genre === e.genre).loanDays;
     },
 
     example: {
         id: 'LIB-901',
         title: 'Cien Años de Soledad',
         author: 'Gabriel García Márquez',
+        genre: 'Novela',
         isbn: '978-0307474728',
         pages: 417,
         publishYear: 1967,
-        genre: 'Novela',
         loanDays: 15
     }
 };

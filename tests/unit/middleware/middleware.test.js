@@ -57,6 +57,44 @@ describe('errorMiddleware', () => {
     });
 });
 
+describe('errorMiddleware: every error gets a non-empty responseCode and a Spanish message', () => {
+    const { HTTP_ERRORS } = require('../../../src/utils/httpErrors');
+    const bodyParserError = (type, status, message) => Object.assign(new Error(message), { type, status, statusCode: status, expose: true });
+
+    test.each([
+        ['body > límite', bodyParserError('entity.too.large', 413, 'request entity too large'), 413, 'PAYLOAD_TOO_LARGE'],
+        ['charset no soportado', bodyParserError('charset.unsupported', 415, 'unsupported charset "X"'), 415, 'UNSUPPORTED_MEDIA_TYPE'],
+        ['encoding no soportado', bodyParserError('encoding.unsupported', 415, 'unsupported content encoding "br2"'), 415, 'UNSUPPORTED_MEDIA_TYPE'],
+        ['cuerpo ilegible (gzip roto)', Object.assign(new Error('incorrect header check'), { errno: -3, code: 'Z_DATA_ERROR', expose: true, status: 400, statusCode: 400 }), 400, 'INVALID_BODY'],
+        ['verificación del cuerpo fallida', bodyParserError('entity.verify.failed', 403, 'verify failed'), 400, 'INVALID_BODY'],
+        ['petición abortada', bodyParserError('request.aborted', 400, 'request aborted'), 400, 'INVALID_BODY'],
+        ['URL mal codificada', new URIError("Failed to decode param '%E0%A4%A'"), 400, 'INVALID_URL'],
+        ['error HTTP 400 sin código', Object.assign(new Error('bad'), { status: 400 }), 400, 'BAD_REQUEST'],
+        ['error HTTP 403 sin código', Object.assign(new Error('nope'), { statusCode: 403 }), 403, 'FORBIDDEN'],
+        ['error HTTP 404 sin código', Object.assign(new Error('missing'), { statusCode: 404 }), 404, 'ENDPOINT_NOT_FOUND'],
+        ['error HTTP 418 sin código', Object.assign(new Error('teapot'), { statusCode: 418 }), 400, 'BAD_REQUEST'],
+        ['AppError 500', new AppError('detalle interno', 'DB_DOWN', 500), 500, 'INTERNAL_ERROR'],
+        ['AppError sin código', new AppError('x', '', 400), 400, 'BAD_REQUEST'],
+        ['valor lanzado que no es Error', 'boom', 500, 'INTERNAL_ERROR'],
+        ['undefined', undefined, 500, 'INTERNAL_ERROR']
+    ])('%s -> %i %s', (_, error, status, code) => {
+        const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const res = mockResponse();
+
+        errorMiddleware(error, {}, res, jest.fn());
+
+        expect(res.status).toHaveBeenCalledWith(status);
+        expect(body(res)).toEqual({ data: null, responseCode: code, message: HTTP_ERRORS[code][1] });
+        spy.mockRestore();
+    });
+
+    test('every generic message is non-empty Spanish text', () => {
+        for (const [code, [status, message]] of Object.entries(HTTP_ERRORS)) {
+            expect({ code, ok: status >= 400 && status <= 599 && /^[A-ZÁÉÍÓÚÑ]/.test(message) && message.endsWith('.') }).toEqual({ code, ok: true });
+        }
+    });
+});
+
 test('notFoundMiddleware returns 404 ENDPOINT_NOT_FOUND', () => {
     const res = mockResponse();
     notFoundMiddleware({}, res);

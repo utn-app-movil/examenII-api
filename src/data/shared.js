@@ -4,17 +4,14 @@
 
 /** tbl_monedas */
 const currencies = [
-    { code: 'CRC', name: 'Colón costarricense', symbol: '₡' },
-    { code: 'USD', name: 'Dólar estadounidense', symbol: '$' },
+    { code: 'CRC', name: 'Colón Costarricense', symbol: '₡' },
+    { code: 'USD', name: 'Dólar Estadounidense', symbol: '$' },
     { code: 'EUR', name: 'Euro', symbol: '€' }
 ];
 
-/** tbl_tasas_cambio: colones (CRC) per unit of each currency. */
-const exchangeRates = [
-    { code: 'CRC', rate: 1.0 },
-    { code: 'USD', rate: 515.50 },
-    { code: 'EUR', rate: 560.25 }
-];
+/** tbl_tasas_cambio (code, name, rate): colones (CRC) per unit of each currency. */
+const RATES = { CRC: 1.0, USD: 515.50, EUR: 560.25 };
+const exchangeRates = currencies.map(({ code, name }) => ({ code, name, rate: RATES[code] }));
 
 /** tbl_categorias_prod (Inventario y Productos). */
 const productCategories = [

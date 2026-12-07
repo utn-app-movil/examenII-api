@@ -149,8 +149,12 @@ class CrudService {
             const index = records.findIndex(record => record.id === String(id));
             if (index === -1) throw this.notFound(id);
 
+            if (!body || typeof body !== 'object' || Array.isArray(body)) {
+                validateOrThrow(this.def.fields, body); // 400 VALIDATION_ERROR: the body must be a JSON object
+            }
+
             const previous = records[index];
-            const input = { ...this.inputOf(previous), ...(body && typeof body === 'object' && !Array.isArray(body) ? body : {}) };
+            const input = { ...this.inputOf(previous), ...body };
             const stored = { id: previous.id, ...this.build(input, previous, records) };
 
             records[index] = stored;
@@ -247,3 +251,4 @@ class CrudService {
 
 module.exports = CrudService;
 module.exports.filterType = filterType;
+module.exports.parseFilterValue = parseFilterValue;

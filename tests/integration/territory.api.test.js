@@ -7,16 +7,47 @@ let api;
 beforeAll(async () => { api = authorized(app, await login(app)); });
 afterAll(() => data.remove());
 
-test('GET /api/territory/hierarchy: flat lists for Room', async () => {
+/** Flattens the nested hierarchy the way the app fills its Room tables. */
+function flatten(hierarchy) {
+    const provinces = hierarchy.map(({ id, name }) => ({ id, name }));
+    const cantons = hierarchy.flatMap(p => p.cantons.map(({ id, name }) => ({ id, provinceId: p.id, name })));
+    const districts = hierarchy.flatMap(p => p.cantons.flatMap(c => c.districts.map(({ id, name }) => ({ id, cantonId: c.id, name }))));
+    return { provinces, cantons, districts };
+}
+
+test('GET /api/territory/hierarchy: provinces -> cantons -> districts', async () => {
     const res = await api.get('/api/territory/hierarchy');
 
     expect(res.status).toBe(200);
     expect(res.body.responseCode).toBe('TERRITORY_FOUND');
-    expect(Object.keys(res.body.data)).toEqual(['provinces', 'cantons', 'districts']);
-    expect(res.body.data.provinces[0]).toEqual({ id: '1', name: 'San José' });
-    expect(res.body.data.cantons[1]).toEqual({ id: '102', provinceId: '1', name: 'Escazú' });
-    expect(res.body.data.districts[0]).toEqual({ id: '10101', cantonId: '101', name: 'Carmen' });
-    expect([res.body.data.provinces.length, res.body.data.cantons.length, res.body.data.districts.length]).toEqual([7, 84, 491]);
+    expect(res.body.data[0]).toMatchObject({ id: '1', name: 'San José' });
+    expect(res.body.data[0].cantons[1]).toEqual({
+        id: '102', name: 'Escazú',
+        districts: [{ id: '10201', name: 'Escazú Centro' }, { id: '10202', name: 'San Antonio' }, { id: '10203', name: 'San Rafael' }]
+    });
+
+    const flat = flatten(res.body.data);
+    expect([flat.provinces.length, flat.cantons.length, flat.districts.length]).toEqual([7, 84, 491]);
+});
+
+test('the hierarchy is the same one the login returns', async () => {
+    const request = require('supertest');
+    const login = await request(app).post('/api/auth/login').send({ username: 'estudiante@utn.ac.cr', password: 'Password123!' });
+    expect((await api.get('/api/territory/hierarchy')).body.data).toEqual(login.body.data.catalogs.provinces);
+});
+
+test('GET /api/currencies/rates -> tbl_tasas_cambio', async () => {
+    const res = await api.get('/api/currencies/rates');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+        data: [
+            { code: 'CRC', name: 'Colón Costarricense', rate: 1 },
+            { code: 'USD', name: 'Dólar Estadounidense', rate: 515.5 },
+            { code: 'EUR', name: 'Euro', rate: 560.25 }
+        ],
+        responseCode: 'CURRENCY_RATES_FOUND',
+        message: 'Tipos de cambio obtenidos correctamente.'
+    });
 });
 
 test('cascade: provinces -> cantons -> districts', async () => {
@@ -39,9 +70,9 @@ test.each([
     expect(res.body.responseCode).toBe(code);
 });
 
-test('client and shipment catalogs include the same full territory', async () => {
-    const hierarchy = (await api.get('/api/territory/hierarchy')).body.data;
-    for (const path of ['clients', 'shipments']) {
+test('every location module catalog includes the same full territory (flat, for Room)', async () => {
+    const hierarchy = flatten((await api.get('/api/territory/hierarchy')).body.data);
+    for (const path of ['clients', 'events', 'rentals', 'shipments', 'water-readings']) {
         const catalog = (await api.get(`/api/${path}/catalog`)).body.data;
         expect({ provinces: catalog.provinces, cantons: catalog.cantons, districts: catalog.districts }).toEqual(hierarchy);
     }

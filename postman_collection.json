@@ -198,8 +198,9 @@
                   "pm.test('responseCode LOGIN_SUCCESS', () => pm.expect(body.responseCode).to.eql('LOGIN_SUCCESS'));",
                   "pm.test('token JWT', () => pm.expect(body.data.token).to.match(/^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/));",
                   "pm.test('usuario', () => pm.expect(body.data.user).to.eql({ id: 'USR-001', name: 'Juan Pérez', email: 'estudiante@utn.ac.cr', role: 'ADMIN' }));",
-                  "pm.test('catálogo de monedas', () => pm.expect(body.data.catalogs.currencies.map(c => c.code)).to.include('USD'));",
-                  "pm.test('catálogo de provincias', () => pm.expect(body.data.catalogs.provinces.length).to.eql(7));",
+                  "pm.test('tipos de cambio con nombre', () => pm.expect(body.data.catalogs.currencies[1]).to.eql({ code: 'USD', name: 'Dólar Estadounidense', rate: 515.5 }));",
+                  "pm.test('7 provincias con cantones y distritos', () => pm.expect(body.data.catalogs.provinces.length).to.eql(7));",
+                  "pm.test('San José Central / Carmen', () => pm.expect(body.data.catalogs.provinces[0].cantons[0].districts[0]).to.eql({ id: '10101', name: 'Carmen' }));",
                   "pm.collectionVariables.set('token', body.data.token);"
                 ]
               }
@@ -227,7 +228,7 @@
                 "login"
               ]
             },
-            "description": "Devuelve token, usuario y catálogos globales (tipos de cambio y provincias). Guarda el token en {{token}}.",
+            "description": "Devuelve token, usuario y catálogos globales: tipos de cambio (tbl_tasas_cambio) y la jerarquía provincias -> cantones -> distritos (tbl_provincias, tbl_cantones, tbl_distritos). Guarda el token en {{token}}.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"username\": \"estudiante@utn.ac.cr\",\n  \"password\": \"Password123!\"\n}",
@@ -249,7 +250,9 @@
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode INVALID_CREDENTIALS', () => pm.expect(body.responseCode).to.eql('INVALID_CREDENTIALS'));"
+                  "pm.test('responseCode INVALID_CREDENTIALS', () => pm.expect(body.responseCode).to.eql('INVALID_CREDENTIALS'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
+                  "pm.test('mensaje genérico, sin datos', () => pm.expect(body).to.eql({ data: null, responseCode: 'INVALID_CREDENTIALS', message: 'Usuario o contraseña incorrectos.' }));"
                 ]
               }
             }
@@ -288,6 +291,107 @@
           }
         },
         {
+          "name": "Login - usuario inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode INVALID_CREDENTIALS', () => pm.expect(body.responseCode).to.eql('INVALID_CREDENTIALS'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
+                  "pm.test('mensaje genérico, sin datos', () => pm.expect(body).to.eql({ data: null, responseCode: 'INVALID_CREDENTIALS', message: 'Usuario o contraseña incorrectos.' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Misma respuesta que con contraseña incorrecta: no revela si el usuario existe.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"nadie@utn.ac.cr\",\n  \"password\": \"Password123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login - contraseña con mayúsculas distintas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode INVALID_CREDENTIALS', () => pm.expect(body.responseCode).to.eql('INVALID_CREDENTIALS'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
+                  "pm.test('mensaje genérico, sin datos', () => pm.expect(body).to.eql({ data: null, responseCode: 'INVALID_CREDENTIALS', message: 'Usuario o contraseña incorrectos.' }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"estudiante@utn.ac.cr\",\n  \"password\": \"password123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Login - campos requeridos",
           "event": [
             {
@@ -298,6 +402,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.map(e => e.field)).to.eql(['username', 'password']));"
                 ]
               }
@@ -346,7 +451,8 @@
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode UNAUTHORIZED', () => pm.expect(body.responseCode).to.eql('UNAUTHORIZED'));"
+                  "pm.test('responseCode UNAUTHORIZED', () => pm.expect(body.responseCode).to.eql('UNAUTHORIZED'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -379,7 +485,8 @@
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode INVALID_TOKEN', () => pm.expect(body.responseCode).to.eql('INVALID_TOKEN'));"
+                  "pm.test('responseCode INVALID_TOKEN', () => pm.expect(body.responseCode).to.eql('INVALID_TOKEN'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -410,6 +517,244 @@
       ]
     },
     {
+      "name": "00. Errores generales",
+      "description": "Respuestas de error comunes a todos los endpoints: siempre { data, responseCode, message } con código y mensaje en español.",
+      "item": [
+        {
+          "name": "JSON mal formado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode INVALID_JSON', () => pm.expect(body.responseCode).to.eql('INVALID_JSON'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
+                  "pm.test('cuerpo completo', () => pm.expect(body).to.eql({\"data\":null,\"responseCode\":\"INVALID_JSON\",\"message\":\"El cuerpo de la solicitud no es un JSON válido.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Charset no soportado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 415', () => pm.response.to.have.status(415));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode UNSUPPORTED_MEDIA_TYPE', () => pm.expect(body.responseCode).to.eql('UNSUPPORTED_MEDIA_TYPE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
+                  "pm.test('cuerpo completo', () => pm.expect(body).to.eql({\"data\":null,\"responseCode\":\"UNSUPPORTED_MEDIA_TYPE\",\"message\":\"El cuerpo debe enviarse como JSON en UTF-8 (Content-Type: application/json).\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json; charset=klingon"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Id con caracteres mal codificados",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode INVALID_URL', () => pm.expect(body.responseCode).to.eql('INVALID_URL'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
+                  "pm.test('cuerpo completo', () => pm.expect(body).to.eql({\"data\":null,\"responseCode\":\"INVALID_URL\",\"message\":\"La URL contiene caracteres mal codificados.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/products/%E0%A4%A",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "%E0%A4%A"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Endpoint inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode ENDPOINT_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('ENDPOINT_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
+                  "pm.test('cuerpo completo', () => pm.expect(body).to.eql({\"data\":null,\"responseCode\":\"ENDPOINT_NOT_FOUND\",\"message\":\"Endpoint no encontrado.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/no-existe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "no-existe"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Método no soportado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode ENDPOINT_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('ENDPOINT_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
+                  "pm.test('cuerpo completo', () => pm.expect(body).to.eql({\"data\":null,\"responseCode\":\"ENDPOINT_NOT_FOUND\",\"message\":\"Endpoint no encontrado.\"}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "00. Monedas",
+      "description": "Tipos de cambio oficiales (tbl_tasas_cambio).",
+      "item": [
+        {
+          "name": "Tipos de cambio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode CURRENCY_RATES_FOUND', () => pm.expect(body.responseCode).to.eql('CURRENCY_RATES_FOUND'));",
+                  "pm.test('CRC, USD, EUR', () => pm.expect(body.data.map(c => c.code)).to.eql(['CRC', 'USD', 'EUR']));",
+                  "pm.test('USD con nombre y tasa', () => pm.expect(body.data[1]).to.eql({ code: 'USD', name: 'Dólar Estadounidense', rate: 515.5 }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/currencies/rates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "currencies",
+                "rates"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "00. Territorio",
       "description": "Catálogo territorial (tbl_provincias, tbl_cantones, tbl_distritos).",
       "item": [
@@ -424,10 +769,10 @@
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode TERRITORY_FOUND', () => pm.expect(body.responseCode).to.eql('TERRITORY_FOUND'));",
-                  "pm.test('7 provincias', () => pm.expect(body.data.provinces.length).to.eql(7));",
-                  "pm.test('84 cantones', () => pm.expect(body.data.cantons.length).to.eql(84));",
-                  "pm.test('491 distritos', () => pm.expect(body.data.districts.length).to.eql(491));",
-                  "pm.test('cantón con provinceId', () => pm.expect(body.data.cantons[0]).to.eql({ id: '101', provinceId: '1', name: 'San José' }));"
+                  "pm.test('7 provincias', () => pm.expect(body.data.length).to.eql(7));",
+                  "pm.test('84 cantones', () => pm.expect(body.data.flatMap(p => p.cantons).length).to.eql(84));",
+                  "pm.test('491 distritos', () => pm.expect(body.data.flatMap(p => p.cantons).flatMap(c => c.districts).length).to.eql(491));",
+                  "pm.test('San José Central', () => pm.expect(body.data[0].cantons[0].name).to.eql('San José Central'));"
                 ]
               }
             }
@@ -525,7 +870,7 @@
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode RECORDS_FOUND', () => pm.expect(body.responseCode).to.eql('RECORDS_FOUND'));",
-                  "pm.test('Escazú, San Antonio, San Rafael', () => pm.expect(body.data.map(d => d.name)).to.eql(['Escazú', 'San Antonio', 'San Rafael']));"
+                  "pm.test('Escazú Centro, San Antonio, San Rafael', () => pm.expect(body.data.map(d => d.name)).to.eql(['Escazú Centro', 'San Antonio', 'San Rafael']));"
                 ]
               }
             }
@@ -558,7 +903,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode PROVINCE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('PROVINCE_NOT_FOUND'));"
+                  "pm.test('responseCode PROVINCE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('PROVINCE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -832,6 +1178,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -876,7 +1223,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode APPOINTMENT_DATE_NOT_FUTURE', () => pm.expect(body.responseCode).to.eql('APPOINTMENT_DATE_NOT_FUTURE'));"
+                  "pm.test('responseCode APPOINTMENT_DATE_NOT_FUTURE', () => pm.expect(body.responseCode).to.eql('APPOINTMENT_DATE_NOT_FUTURE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -920,7 +1268,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode DOCTOR_SPECIALTY_MISMATCH', () => pm.expect(body.responseCode).to.eql('DOCTOR_SPECIALTY_MISMATCH'));"
+                  "pm.test('responseCode DOCTOR_SPECIALTY_MISMATCH', () => pm.expect(body.responseCode).to.eql('DOCTOR_SPECIALTY_MISMATCH'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -964,7 +1313,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode SPECIALTY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('SPECIALTY_NOT_FOUND'));"
+                  "pm.test('responseCode SPECIALTY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('SPECIALTY_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -1008,7 +1358,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode DOCTOR_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('DOCTOR_NOT_FOUND'));"
+                  "pm.test('responseCode DOCTOR_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('DOCTOR_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -1052,7 +1403,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -1096,7 +1448,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode APPOINTMENT_DUPLICATE', () => pm.expect(body.responseCode).to.eql('APPOINTMENT_DUPLICATE'));"
+                  "pm.test('responseCode APPOINTMENT_DUPLICATE', () => pm.expect(body.responseCode).to.eql('APPOINTMENT_DUPLICATE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -1172,7 +1525,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -1445,6 +1799,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -1489,7 +1844,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode BID_AMOUNT_TOO_LOW', () => pm.expect(body.responseCode).to.eql('BID_AMOUNT_TOO_LOW'));"
+                  "pm.test('responseCode BID_AMOUNT_TOO_LOW', () => pm.expect(body.responseCode).to.eql('BID_AMOUNT_TOO_LOW'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -1533,7 +1889,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode BID_DATE_IN_FUTURE', () => pm.expect(body.responseCode).to.eql('BID_DATE_IN_FUTURE'));"
+                  "pm.test('responseCode BID_DATE_IN_FUTURE', () => pm.expect(body.responseCode).to.eql('BID_DATE_IN_FUTURE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -1577,7 +1934,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode ARTICLE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('ARTICLE_NOT_FOUND'));"
+                  "pm.test('responseCode ARTICLE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('ARTICLE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -1621,7 +1979,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode BID_BELOW_BASE_PRICE', () => pm.expect(body.responseCode).to.eql('BID_BELOW_BASE_PRICE'));"
+                  "pm.test('responseCode BID_BELOW_BASE_PRICE', () => pm.expect(body.responseCode).to.eql('BID_BELOW_BASE_PRICE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -1665,7 +2024,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode ARTICLE_ALREADY_AWARDED', () => pm.expect(body.responseCode).to.eql('ARTICLE_ALREADY_AWARDED'));"
+                  "pm.test('responseCode ARTICLE_ALREADY_AWARDED', () => pm.expect(body.responseCode).to.eql('ARTICLE_ALREADY_AWARDED'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -1741,7 +2101,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2016,6 +2377,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -2060,7 +2422,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2104,7 +2467,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2148,7 +2512,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode PROVINCE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('PROVINCE_NOT_FOUND'));"
+                  "pm.test('responseCode PROVINCE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('PROVINCE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2192,7 +2557,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode CANTON_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CANTON_NOT_FOUND'));"
+                  "pm.test('responseCode CANTON_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CANTON_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2236,7 +2602,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode DISTRICT_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('DISTRICT_NOT_FOUND'));"
+                  "pm.test('responseCode DISTRICT_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('DISTRICT_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2280,7 +2647,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode SERVICE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('SERVICE_NOT_FOUND'));"
+                  "pm.test('responseCode SERVICE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('SERVICE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2324,7 +2692,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode CORPORATE_ID_DUPLICATE', () => pm.expect(body.responseCode).to.eql('CORPORATE_ID_DUPLICATE'));"
+                  "pm.test('responseCode CORPORATE_ID_DUPLICATE', () => pm.expect(body.responseCode).to.eql('CORPORATE_ID_DUPLICATE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2400,7 +2769,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2672,6 +3042,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -2716,7 +3087,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2760,7 +3132,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode FISCAL_YEAR_NOT_ACTIVE', () => pm.expect(body.responseCode).to.eql('FISCAL_YEAR_NOT_ACTIVE'));"
+                  "pm.test('responseCode FISCAL_YEAR_NOT_ACTIVE', () => pm.expect(body.responseCode).to.eql('FISCAL_YEAR_NOT_ACTIVE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2804,7 +3177,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode CONTRIBUTION_TYPE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CONTRIBUTION_TYPE_NOT_FOUND'));"
+                  "pm.test('responseCode CONTRIBUTION_TYPE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CONTRIBUTION_TYPE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2848,7 +3222,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode CONTRIBUTION_DUPLICATE', () => pm.expect(body.responseCode).to.eql('CONTRIBUTION_DUPLICATE'));"
+                  "pm.test('responseCode CONTRIBUTION_DUPLICATE', () => pm.expect(body.responseCode).to.eql('CONTRIBUTION_DUPLICATE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -2924,7 +3299,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -3196,6 +3572,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -3240,7 +3617,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode TEST_TYPE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('TEST_TYPE_NOT_FOUND'));"
+                  "pm.test('responseCode TEST_TYPE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('TEST_TYPE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -3284,7 +3662,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -3360,7 +3739,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -3398,8 +3778,8 @@
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode CATALOG_FOUND', () => pm.expect(body.responseCode).to.eql('CATALOG_FOUND'));",
-                  "pm.test('listas provinces, venues, eventCategories', () => pm.expect(Object.keys(body.data)).to.eql([\"provinces\",\"venues\",\"eventCategories\"]));",
-                  "pm.test('listas con datos', () => [\"provinces\",\"venues\",\"eventCategories\"].forEach(k => pm.expect(body.data[k].length).to.be.above(0)));"
+                  "pm.test('listas provinces, cantons, districts, venues', () => pm.expect(Object.keys(body.data)).to.eql([\"provinces\",\"cantons\",\"districts\",\"venues\"]));",
+                  "pm.test('listas con datos', () => [\"provinces\",\"cantons\",\"districts\",\"venues\"].forEach(k => pm.expect(body.data[k].length).to.be.above(0)));"
                 ]
               }
             }
@@ -3418,7 +3798,7 @@
                 "catalog"
               ]
             },
-            "description": "Llamar al abrir EveListActivity / EveCrudActivity y hacer @Upsert en Room: tbl_provincias, tbl_sedes_eventos, tbl_categorias_evento."
+            "description": "Llamar al abrir EveListActivity / EveCrudActivity y hacer @Upsert en Room: tbl_provincias, tbl_cantones, tbl_distritos, tbl_sedes_eventos."
           }
         },
         {
@@ -3435,6 +3815,8 @@
                   "pm.test('id EVE-NNN', () => pm.expect(body.data.id).to.match(/^EVE-\\d{3,}$/));",
                   "pm.test(\"location = \\\"Auditorio Principal\\\"\", () => pm.expect(body.data[\"location\"]).to.eql(\"Auditorio Principal\"));",
                   "pm.test(\"province = \\\"San José\\\"\", () => pm.expect(body.data[\"province\"]).to.eql(\"San José\"));",
+                  "pm.test(\"canton = \\\"San José Central\\\"\", () => pm.expect(body.data[\"canton\"]).to.eql(\"San José Central\"));",
+                  "pm.test(\"district = \\\"Carmen\\\"\", () => pm.expect(body.data[\"district\"]).to.eql(\"Carmen\"));",
                   "pm.collectionVariables.set('eventsId', body.data.id);"
                 ]
               }
@@ -3461,7 +3843,7 @@
             "description": "Crea un registro válido y guarda su id en {{eventsId}}.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"San José\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{futureDateTime}}\",\n  \"category\": \"Congreso\"\n}",
+              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"San José\",\n  \"canton\": \"san jose central\",\n  \"district\": \"carmen\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{futureDateTime}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3521,7 +3903,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/events?location=Auditorio%20Principal&province=San%20Jos%C3%A9",
+              "raw": "{{baseUrl}}/api/events?location=Auditorio%20Principal&province=San%20Jos%C3%A9&district=Carmen",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -3537,6 +3919,10 @@
                 {
                   "key": "province",
                   "value": "San José"
+                },
+                {
+                  "key": "district",
+                  "value": "Carmen"
                 }
               ]
             }
@@ -3632,6 +4018,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -3676,7 +4063,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode CAPACITY_EXCEEDED', () => pm.expect(body.responseCode).to.eql('CAPACITY_EXCEEDED'));"
+                  "pm.test('responseCode CAPACITY_EXCEEDED', () => pm.expect(body.responseCode).to.eql('CAPACITY_EXCEEDED'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -3701,7 +4089,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"San José\",\n  \"capacity\": 301,\n  \"eventDate\": \"{{futureDateTime}}\",\n  \"category\": \"Congreso\"\n}",
+              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"San José\",\n  \"canton\": \"san jose central\",\n  \"district\": \"carmen\",\n  \"capacity\": 301,\n  \"eventDate\": \"{{futureDateTime}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3720,7 +4108,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode EVENT_DATE_NOT_FUTURE', () => pm.expect(body.responseCode).to.eql('EVENT_DATE_NOT_FUTURE'));"
+                  "pm.test('responseCode EVENT_DATE_NOT_FUTURE', () => pm.expect(body.responseCode).to.eql('EVENT_DATE_NOT_FUTURE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -3745,7 +4134,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"San José\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{pastDateTime}}\",\n  \"category\": \"Congreso\"\n}",
+              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"San José\",\n  \"canton\": \"san jose central\",\n  \"district\": \"carmen\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{pastDateTime}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3764,7 +4153,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VENUE_PROVINCE_MISMATCH', () => pm.expect(body.responseCode).to.eql('VENUE_PROVINCE_MISMATCH'));"
+                  "pm.test('responseCode VENUE_PROVINCE_MISMATCH', () => pm.expect(body.responseCode).to.eql('VENUE_PROVINCE_MISMATCH'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -3789,7 +4179,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"Heredia\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{futureDateTime}}\",\n  \"category\": \"Congreso\"\n}",
+              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"Heredia\",\n  \"canton\": \"Heredia\",\n  \"district\": \"Mercedes\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{futureDateTime}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3808,7 +4198,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VENUE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('VENUE_NOT_FOUND'));"
+                  "pm.test('responseCode VENUE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('VENUE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -3833,7 +4224,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Estadio Imaginario\",\n  \"province\": \"San José\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{futureDateTime}}\",\n  \"category\": \"Congreso\"\n}",
+              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Estadio Imaginario\",\n  \"province\": \"San José\",\n  \"canton\": \"san jose central\",\n  \"district\": \"carmen\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{futureDateTime}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3852,7 +4243,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode PROVINCE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('PROVINCE_NOT_FOUND'));"
+                  "pm.test('responseCode PROVINCE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('PROVINCE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -3877,7 +4269,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"Atlántida\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{futureDateTime}}\",\n  \"category\": \"Congreso\"\n}",
+              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"Atlántida\",\n  \"canton\": \"san jose central\",\n  \"district\": \"carmen\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{futureDateTime}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3887,7 +4279,7 @@
           }
         },
         {
-          "name": "Regla - Categoría inexistente",
+          "name": "Regla - Cantón de otra provincia",
           "event": [
             {
               "listen": "test",
@@ -3896,7 +4288,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode EVENT_CATEGORY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('EVENT_CATEGORY_NOT_FOUND'));"
+                  "pm.test('responseCode CANTON_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CANTON_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -3921,7 +4314,52 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"San José\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{futureDateTime}}\",\n  \"category\": \"Boda\"\n}",
+              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"San José\",\n  \"canton\": \"Heredia\",\n  \"district\": \"carmen\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{futureDateTime}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Regla - Distrito de otro cantón",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode DISTRICT_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('DISTRICT_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "events"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventName\": \"Evento Postman\",\n  \"location\": \"Auditorio Principal\",\n  \"province\": \"San José\",\n  \"canton\": \"san jose central\",\n  \"district\": \"San Rafael\",\n  \"capacity\": 250,\n  \"eventDate\": \"{{futureDateTime}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3972,7 +4410,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -4010,8 +4449,8 @@
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode CATALOG_FOUND', () => pm.expect(body.responseCode).to.eql('CATALOG_FOUND'));",
-                  "pm.test('listas currencies, exchangeRates', () => pm.expect(Object.keys(body.data)).to.eql([\"currencies\",\"exchangeRates\"]));",
-                  "pm.test('listas con datos', () => [\"currencies\",\"exchangeRates\"].forEach(k => pm.expect(body.data[k].length).to.be.above(0)));"
+                  "pm.test('listas exchangeRates, currencies', () => pm.expect(Object.keys(body.data)).to.eql([\"exchangeRates\",\"currencies\"]));",
+                  "pm.test('listas con datos', () => [\"exchangeRates\",\"currencies\"].forEach(k => pm.expect(body.data[k].length).to.be.above(0)));"
                 ]
               }
             }
@@ -4030,7 +4469,7 @@
                 "catalog"
               ]
             },
-            "description": "Llamar al abrir ExchListActivity / ExchCrudActivity y hacer @Upsert en Room: tbl_monedas, tbl_tasas_cambio."
+            "description": "Llamar al abrir ExchListActivity / ExchCrudActivity y hacer @Upsert en Room: tbl_tasas_cambio, tbl_monedas."
           }
         },
         {
@@ -4245,6 +4684,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -4289,7 +4729,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode SAME_CURRENCY', () => pm.expect(body.responseCode).to.eql('SAME_CURRENCY'));"
+                  "pm.test('responseCode SAME_CURRENCY', () => pm.expect(body.responseCode).to.eql('SAME_CURRENCY'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -4333,7 +4774,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode CURRENCY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CURRENCY_NOT_FOUND'));"
+                  "pm.test('responseCode CURRENCY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CURRENCY_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -4377,7 +4819,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -4453,7 +4896,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -4726,6 +5170,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -4770,7 +5215,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode SAME_ORIGIN_DESTINATION', () => pm.expect(body.responseCode).to.eql('SAME_ORIGIN_DESTINATION'));"
+                  "pm.test('responseCode SAME_ORIGIN_DESTINATION', () => pm.expect(body.responseCode).to.eql('SAME_ORIGIN_DESTINATION'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -4814,7 +5260,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode CAPACITY_EXCEEDED', () => pm.expect(body.responseCode).to.eql('CAPACITY_EXCEEDED'));"
+                  "pm.test('responseCode CAPACITY_EXCEEDED', () => pm.expect(body.responseCode).to.eql('CAPACITY_EXCEEDED'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -4858,7 +5305,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode AIRPORT_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('AIRPORT_NOT_FOUND'));"
+                  "pm.test('responseCode AIRPORT_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('AIRPORT_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -4902,7 +5350,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode AIRCRAFT_MODEL_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('AIRCRAFT_MODEL_NOT_FOUND'));"
+                  "pm.test('responseCode AIRCRAFT_MODEL_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('AIRCRAFT_MODEL_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -4978,7 +5427,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -5079,7 +5529,7 @@
             "description": "Crea un registro válido y guarda su id en {{inventoryId}}.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"barcode\": \"7441009999001\",\n  \"productName\": \"Teclado Postman\",\n  \"currentStock\": 5,\n  \"minStock\": 10,\n  \"category\": \"Electrónica\",\n  \"warehouse\": \"Bodega Alajuela\"\n}",
+              "raw": "{\n  \"barcode\": \"7441009999001\",\n  \"productName\": \"Teclado Postman\",\n  \"category\": \"electronica\",\n  \"currentStock\": 5,\n  \"minStock\": 10,\n  \"warehouse\": \"Bodega Alajuela\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5250,6 +5700,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -5294,7 +5745,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode BARCODE_DUPLICATE', () => pm.expect(body.responseCode).to.eql('BARCODE_DUPLICATE'));"
+                  "pm.test('responseCode BARCODE_DUPLICATE', () => pm.expect(body.responseCode).to.eql('BARCODE_DUPLICATE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -5319,7 +5771,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"barcode\": \"7441009999001\",\n  \"productName\": \"Teclado Postman\",\n  \"currentStock\": 5,\n  \"minStock\": 10,\n  \"category\": \"Electrónica\",\n  \"warehouse\": \"Bodega Alajuela\"\n}",
+              "raw": "{\n  \"barcode\": \"7441009999001\",\n  \"productName\": \"Teclado Postman\",\n  \"category\": \"electronica\",\n  \"currentStock\": 5,\n  \"minStock\": 10,\n  \"warehouse\": \"Bodega Alajuela\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5338,7 +5790,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -5363,7 +5816,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"barcode\": \"abc\",\n  \"productName\": \"Teclado Postman\",\n  \"currentStock\": 5,\n  \"minStock\": 10,\n  \"category\": \"Electrónica\",\n  \"warehouse\": \"Bodega Alajuela\"\n}",
+              "raw": "{\n  \"barcode\": \"abc\",\n  \"productName\": \"Teclado Postman\",\n  \"category\": \"electronica\",\n  \"currentStock\": 5,\n  \"minStock\": 10,\n  \"warehouse\": \"Bodega Alajuela\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5382,7 +5835,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode CATEGORY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CATEGORY_NOT_FOUND'));"
+                  "pm.test('responseCode CATEGORY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CATEGORY_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -5407,7 +5861,52 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"barcode\": \"7441009999002\",\n  \"productName\": \"Teclado Postman\",\n  \"currentStock\": 5,\n  \"minStock\": 10,\n  \"category\": \"Juguetes\",\n  \"warehouse\": \"Bodega Alajuela\"\n}",
+              "raw": "{\n  \"barcode\": \"7441009999002\",\n  \"productName\": \"Teclado Postman\",\n  \"category\": \"Juguetes\",\n  \"currentStock\": 5,\n  \"minStock\": 10,\n  \"warehouse\": \"Bodega Alajuela\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Regla - Sin categoría",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/inventory",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "inventory"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"barcode\": \"7441009999002\",\n  \"productName\": \"Teclado Postman\",\n  \"currentStock\": 5,\n  \"minStock\": 10,\n  \"warehouse\": \"Bodega Alajuela\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5426,7 +5925,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode WAREHOUSE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('WAREHOUSE_NOT_FOUND'));"
+                  "pm.test('responseCode WAREHOUSE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('WAREHOUSE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -5451,7 +5951,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"barcode\": \"7441009999002\",\n  \"productName\": \"Teclado Postman\",\n  \"currentStock\": 5,\n  \"minStock\": 10,\n  \"category\": \"Electrónica\",\n  \"warehouse\": \"Bodega Marte\"\n}",
+              "raw": "{\n  \"barcode\": \"7441009999002\",\n  \"productName\": \"Teclado Postman\",\n  \"category\": \"electronica\",\n  \"currentStock\": 5,\n  \"minStock\": 10,\n  \"warehouse\": \"Bodega Marte\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5502,7 +6002,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -5603,7 +6104,7 @@
             "description": "Crea un registro válido y guarda su id en {{booksId}}.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Libro Postman\",\n  \"author\": \"Autor de Prueba\",\n  \"isbn\": \"978-0307474728\",\n  \"pages\": 417,\n  \"publishYear\": 1967,\n  \"genre\": \"Novela\"\n}",
+              "raw": "{\n  \"title\": \"Libro Postman\",\n  \"author\": \"Autor de Prueba\",\n  \"genre\": \"novela\",\n  \"isbn\": \"978-0307474728\",\n  \"pages\": 417,\n  \"publishYear\": 1967\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5774,6 +6275,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -5818,7 +6320,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -5843,7 +6346,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Libro Postman\",\n  \"author\": \"Autor de Prueba\",\n  \"isbn\": \"978-0307474728\",\n  \"pages\": 417,\n  \"publishYear\": 1499,\n  \"genre\": \"Novela\"\n}",
+              "raw": "{\n  \"title\": \"Libro Postman\",\n  \"author\": \"Autor de Prueba\",\n  \"genre\": \"novela\",\n  \"isbn\": \"978-0307474728\",\n  \"pages\": 417,\n  \"publishYear\": 1499\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5862,7 +6365,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -5887,7 +6391,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Libro Postman\",\n  \"author\": \"Autor de Prueba\",\n  \"isbn\": \"978-0307474728\",\n  \"pages\": 417,\n  \"publishYear\": 3000,\n  \"genre\": \"Novela\"\n}",
+              "raw": "{\n  \"title\": \"Libro Postman\",\n  \"author\": \"Autor de Prueba\",\n  \"genre\": \"novela\",\n  \"isbn\": \"978-0307474728\",\n  \"pages\": 417,\n  \"publishYear\": 3000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5906,7 +6410,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -5931,7 +6436,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Libro Postman\",\n  \"author\": \"Autor de Prueba\",\n  \"isbn\": \"978-0307474728\",\n  \"pages\": 0,\n  \"publishYear\": 1967,\n  \"genre\": \"Novela\"\n}",
+              "raw": "{\n  \"title\": \"Libro Postman\",\n  \"author\": \"Autor de Prueba\",\n  \"genre\": \"novela\",\n  \"isbn\": \"978-0307474728\",\n  \"pages\": 0,\n  \"publishYear\": 1967\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5950,7 +6455,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode GENRE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('GENRE_NOT_FOUND'));"
+                  "pm.test('responseCode GENRE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('GENRE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -5975,7 +6481,52 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Libro Postman\",\n  \"author\": \"Autor de Prueba\",\n  \"isbn\": \"978-0307474728\",\n  \"pages\": 417,\n  \"publishYear\": 1967,\n  \"genre\": \"Terror cósmico\"\n}",
+              "raw": "{\n  \"title\": \"Libro Postman\",\n  \"author\": \"Autor de Prueba\",\n  \"genre\": \"Terror cósmico\",\n  \"isbn\": \"978-0307474728\",\n  \"pages\": 417,\n  \"publishYear\": 1967\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Regla - Sin género",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/books",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "books"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Libro Postman\",\n  \"author\": \"Autor de Prueba\",\n  \"isbn\": \"978-0307474728\",\n  \"pages\": 417,\n  \"publishYear\": 1967\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6026,7 +6577,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -6299,6 +6851,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -6343,7 +6896,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -6387,7 +6941,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode LICENSE_TYPE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('LICENSE_TYPE_NOT_FOUND'));"
+                  "pm.test('responseCode LICENSE_TYPE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('LICENSE_TYPE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -6431,7 +6986,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode ISSUE_DATE_IN_FUTURE', () => pm.expect(body.responseCode).to.eql('ISSUE_DATE_IN_FUTURE'));"
+                  "pm.test('responseCode ISSUE_DATE_IN_FUTURE', () => pm.expect(body.responseCode).to.eql('ISSUE_DATE_IN_FUTURE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -6475,7 +7031,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode LICENSE_DUPLICATE', () => pm.expect(body.responseCode).to.eql('LICENSE_DUPLICATE'));"
+                  "pm.test('responseCode LICENSE_DUPLICATE', () => pm.expect(body.responseCode).to.eql('LICENSE_DUPLICATE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -6551,7 +7108,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -6824,6 +7382,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -6868,7 +7427,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode EXPENSE_EXCEEDS_BUDGET', () => pm.expect(body.responseCode).to.eql('EXPENSE_EXCEEDS_BUDGET'));"
+                  "pm.test('responseCode EXPENSE_EXCEEDS_BUDGET', () => pm.expect(body.responseCode).to.eql('EXPENSE_EXCEEDS_BUDGET'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -6912,7 +7472,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode BUDGET_EXCEEDS_CHANNEL_LIMIT', () => pm.expect(body.responseCode).to.eql('BUDGET_EXCEEDS_CHANNEL_LIMIT'));"
+                  "pm.test('responseCode BUDGET_EXCEEDS_CHANNEL_LIMIT', () => pm.expect(body.responseCode).to.eql('BUDGET_EXCEEDS_CHANNEL_LIMIT'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -6956,7 +7517,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode INVALID_DATE_RANGE', () => pm.expect(body.responseCode).to.eql('INVALID_DATE_RANGE'));"
+                  "pm.test('responseCode INVALID_DATE_RANGE', () => pm.expect(body.responseCode).to.eql('INVALID_DATE_RANGE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -7000,7 +7562,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode CHANNEL_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CHANNEL_NOT_FOUND'));"
+                  "pm.test('responseCode CHANNEL_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CHANNEL_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -7076,7 +7639,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -7349,6 +7913,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -7393,7 +7958,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -7437,7 +8003,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode DRUG_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('DRUG_NOT_FOUND'));"
+                  "pm.test('responseCode DRUG_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('DRUG_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -7481,7 +8048,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode ROUTE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('ROUTE_NOT_FOUND'));"
+                  "pm.test('responseCode ROUTE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('ROUTE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -7557,7 +8125,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -7829,6 +8398,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -7873,7 +8443,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -7917,7 +8488,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode PRIORITY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('PRIORITY_NOT_FOUND'));"
+                  "pm.test('responseCode PRIORITY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('PRIORITY_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -7961,7 +8533,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode SEND_CHANNEL_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('SEND_CHANNEL_NOT_FOUND'));"
+                  "pm.test('responseCode SEND_CHANNEL_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('SEND_CHANNEL_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -8037,7 +8610,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -8075,8 +8649,8 @@
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode CATALOG_FOUND', () => pm.expect(body.responseCode).to.eql('CATALOG_FOUND'));",
-                  "pm.test('listas positions, legalDeductions', () => pm.expect(Object.keys(body.data)).to.eql([\"positions\",\"legalDeductions\"]));",
-                  "pm.test('listas con datos', () => [\"positions\",\"legalDeductions\"].forEach(k => pm.expect(body.data[k].length).to.be.above(0)));"
+                  "pm.test('listas positions, legalDeductions, exchangeRates', () => pm.expect(Object.keys(body.data)).to.eql([\"positions\",\"legalDeductions\",\"exchangeRates\"]));",
+                  "pm.test('listas con datos', () => [\"positions\",\"legalDeductions\",\"exchangeRates\"].forEach(k => pm.expect(body.data[k].length).to.be.above(0)));"
                 ]
               }
             }
@@ -8095,7 +8669,7 @@
                 "catalog"
               ]
             },
-            "description": "Llamar al abrir PayListActivity / PayCrudActivity y hacer @Upsert en Room: tbl_puestos, tbl_porcentajes_ley."
+            "description": "Llamar al abrir PayListActivity / PayCrudActivity y hacer @Upsert en Room: tbl_puestos, tbl_porcentajes_ley, tbl_tasas_cambio."
           }
         },
         {
@@ -8313,6 +8887,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -8357,7 +8932,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -8401,7 +8977,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode POSITION_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('POSITION_NOT_FOUND'));"
+                  "pm.test('responseCode POSITION_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('POSITION_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -8477,7 +9054,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -8748,6 +9326,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -8792,7 +9371,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode PREMIUM_NOT_LESS_THAN_COVERAGE', () => pm.expect(body.responseCode).to.eql('PREMIUM_NOT_LESS_THAN_COVERAGE'));"
+                  "pm.test('responseCode PREMIUM_NOT_LESS_THAN_COVERAGE', () => pm.expect(body.responseCode).to.eql('PREMIUM_NOT_LESS_THAN_COVERAGE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -8836,7 +9416,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode PREMIUM_BELOW_BASE', () => pm.expect(body.responseCode).to.eql('PREMIUM_BELOW_BASE'));"
+                  "pm.test('responseCode PREMIUM_BELOW_BASE', () => pm.expect(body.responseCode).to.eql('PREMIUM_BELOW_BASE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -8880,7 +9461,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode COVERAGE_BELOW_BASE', () => pm.expect(body.responseCode).to.eql('COVERAGE_BELOW_BASE'));"
+                  "pm.test('responseCode COVERAGE_BELOW_BASE', () => pm.expect(body.responseCode).to.eql('COVERAGE_BELOW_BASE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -8924,7 +9506,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode INSURER_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('INSURER_NOT_FOUND'));"
+                  "pm.test('responseCode INSURER_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('INSURER_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -8968,7 +9551,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode POLICY_NUMBER_DUPLICATE', () => pm.expect(body.responseCode).to.eql('POLICY_NUMBER_DUPLICATE'));"
+                  "pm.test('responseCode POLICY_NUMBER_DUPLICATE', () => pm.expect(body.responseCode).to.eql('POLICY_NUMBER_DUPLICATE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -9044,7 +9628,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -9316,6 +9901,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -9360,7 +9946,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode TEMPERATURE_OUT_OF_RANGE', () => pm.expect(body.responseCode).to.eql('TEMPERATURE_OUT_OF_RANGE'));"
+                  "pm.test('responseCode TEMPERATURE_OUT_OF_RANGE', () => pm.expect(body.responseCode).to.eql('TEMPERATURE_OUT_OF_RANGE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -9404,7 +9991,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode EXPIRATION_DATE_NOT_FUTURE', () => pm.expect(body.responseCode).to.eql('EXPIRATION_DATE_NOT_FUTURE'));"
+                  "pm.test('responseCode EXPIRATION_DATE_NOT_FUTURE', () => pm.expect(body.responseCode).to.eql('EXPIRATION_DATE_NOT_FUTURE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -9448,7 +10036,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode STORAGE_CONDITION_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('STORAGE_CONDITION_NOT_FOUND'));"
+                  "pm.test('responseCode STORAGE_CONDITION_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('STORAGE_CONDITION_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -9492,7 +10081,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode LABORATORY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('LABORATORY_NOT_FOUND'));"
+                  "pm.test('responseCode LABORATORY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('LABORATORY_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -9536,7 +10126,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode BATCH_DUPLICATE', () => pm.expect(body.responseCode).to.eql('BATCH_DUPLICATE'));"
+                  "pm.test('responseCode BATCH_DUPLICATE', () => pm.expect(body.responseCode).to.eql('BATCH_DUPLICATE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -9612,7 +10203,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -9650,8 +10242,8 @@
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode CATALOG_FOUND', () => pm.expect(body.responseCode).to.eql('CATALOG_FOUND'));",
-                  "pm.test('listas productCategories, taxRates', () => pm.expect(Object.keys(body.data)).to.eql([\"productCategories\",\"taxRates\"]));",
-                  "pm.test('listas con datos', () => [\"productCategories\",\"taxRates\"].forEach(k => pm.expect(body.data[k].length).to.be.above(0)));"
+                  "pm.test('listas productCategories, taxRates, exchangeRates', () => pm.expect(Object.keys(body.data)).to.eql([\"productCategories\",\"taxRates\",\"exchangeRates\"]));",
+                  "pm.test('listas con datos', () => [\"productCategories\",\"taxRates\",\"exchangeRates\"].forEach(k => pm.expect(body.data[k].length).to.be.above(0)));"
                 ]
               }
             }
@@ -9670,7 +10262,7 @@
                 "catalog"
               ]
             },
-            "description": "Llamar al abrir ProdListActivity / ProdCrudActivity y hacer @Upsert en Room: tbl_categorias_prod, tbl_tarifas_iva."
+            "description": "Llamar al abrir ProdListActivity / ProdCrudActivity y hacer @Upsert en Room: tbl_categorias_prod, tbl_tarifas_iva, tbl_tasas_cambio."
           }
         },
         {
@@ -9887,6 +10479,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -9931,7 +10524,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode TAX_RATE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('TAX_RATE_NOT_FOUND'));"
+                  "pm.test('responseCode TAX_RATE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('TAX_RATE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -9975,7 +10569,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -10019,7 +10614,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode CATEGORY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CATEGORY_NOT_FOUND'));"
+                  "pm.test('responseCode CATEGORY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CATEGORY_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -10063,7 +10659,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode PRODUCT_CODE_DUPLICATE', () => pm.expect(body.responseCode).to.eql('PRODUCT_CODE_DUPLICATE'));"
+                  "pm.test('responseCode PRODUCT_CODE_DUPLICATE', () => pm.expect(body.responseCode).to.eql('PRODUCT_CODE_DUPLICATE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -10139,7 +10736,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -10411,6 +11009,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -10455,7 +11054,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -10499,7 +11099,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -10543,7 +11144,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VACANCY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('VACANCY_NOT_FOUND'));"
+                  "pm.test('responseCode VACANCY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('VACANCY_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -10587,7 +11189,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode ACADEMIC_DEGREE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('ACADEMIC_DEGREE_NOT_FOUND'));"
+                  "pm.test('responseCode ACADEMIC_DEGREE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('ACADEMIC_DEGREE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -10631,7 +11234,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode DEGREE_BELOW_REQUIRED', () => pm.expect(body.responseCode).to.eql('DEGREE_BELOW_REQUIRED'));"
+                  "pm.test('responseCode DEGREE_BELOW_REQUIRED', () => pm.expect(body.responseCode).to.eql('DEGREE_BELOW_REQUIRED'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -10675,7 +11279,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode APPLICATION_DUPLICATE', () => pm.expect(body.responseCode).to.eql('APPLICATION_DUPLICATE'));"
+                  "pm.test('responseCode APPLICATION_DUPLICATE', () => pm.expect(body.responseCode).to.eql('APPLICATION_DUPLICATE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -10751,7 +11356,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -11023,6 +11629,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -11067,7 +11674,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode MATERIAL_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('MATERIAL_NOT_FOUND'));"
+                  "pm.test('responseCode MATERIAL_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('MATERIAL_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -11111,7 +11719,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -11187,7 +11796,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -11225,8 +11835,8 @@
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode CATALOG_FOUND', () => pm.expect(body.responseCode).to.eql('CATALOG_FOUND'));",
-                  "pm.test('listas provinces, properties, depositPercentages', () => pm.expect(Object.keys(body.data)).to.eql([\"provinces\",\"properties\",\"depositPercentages\"]));",
-                  "pm.test('listas con datos', () => [\"provinces\",\"properties\",\"depositPercentages\"].forEach(k => pm.expect(body.data[k].length).to.be.above(0)));"
+                  "pm.test('listas provinces, cantons, districts, properties, depositPercentages', () => pm.expect(Object.keys(body.data)).to.eql([\"provinces\",\"cantons\",\"districts\",\"properties\",\"depositPercentages\"]));",
+                  "pm.test('listas con datos', () => [\"provinces\",\"cantons\",\"districts\",\"properties\",\"depositPercentages\"].forEach(k => pm.expect(body.data[k].length).to.be.above(0)));"
                 ]
               }
             }
@@ -11245,7 +11855,7 @@
                 "catalog"
               ]
             },
-            "description": "Llamar al abrir RentListActivity / RentCrudActivity y hacer @Upsert en Room: tbl_provincias, tbl_propiedades, tbl_porcentaje_deposito."
+            "description": "Llamar al abrir RentListActivity / RentCrudActivity y hacer @Upsert en Room: tbl_provincias, tbl_cantones, tbl_distritos, tbl_propiedades, tbl_porcentaje_deposito."
           }
         },
         {
@@ -11261,6 +11871,8 @@
                   "pm.test('responseCode RECORD_CREATED', () => pm.expect(body.responseCode).to.eql('RECORD_CREATED'));",
                   "pm.test('id RNT-NNN', () => pm.expect(body.data.id).to.match(/^RNT-\\d{3,}$/));",
                   "pm.test(\"totalDays = 365\", () => pm.expect(body.data[\"totalDays\"]).to.eql(365));",
+                  "pm.test(\"canton = \\\"Heredia\\\"\", () => pm.expect(body.data[\"canton\"]).to.eql(\"Heredia\"));",
+                  "pm.test(\"district = \\\"Mercedes\\\"\", () => pm.expect(body.data[\"district\"]).to.eql(\"Mercedes\"));",
                   "pm.collectionVariables.set('rentalsId', body.data.id);"
                 ]
               }
@@ -11287,7 +11899,7 @@
             "description": "Crea un registro válido y guarda su id en {{rentalsId}}.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"Heredia\",\n  \"propertyCode\": \"CAS-410\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 175000,\n  \"startDate\": \"2030-01-01\",\n  \"endDate\": \"2031-01-01\"\n}",
+              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"Heredia\",\n  \"canton\": \"Heredia\",\n  \"district\": \"Mercedes\",\n  \"propertyCode\": \"CAS-410\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 175000,\n  \"startDate\": \"2030-01-01\",\n  \"endDate\": \"2031-01-01\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11347,7 +11959,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/rentals?province=Heredia&minRent=300000&maxRent=400000",
+              "raw": "{{baseUrl}}/api/rentals?province=Heredia&district=Mercedes&minRent=300000&maxRent=400000",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -11359,6 +11971,10 @@
                 {
                   "key": "province",
                   "value": "Heredia"
+                },
+                {
+                  "key": "district",
+                  "value": "Mercedes"
                 },
                 {
                   "key": "minRent",
@@ -11462,6 +12078,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -11506,7 +12123,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode DEPOSIT_BELOW_MINIMUM', () => pm.expect(body.responseCode).to.eql('DEPOSIT_BELOW_MINIMUM'));"
+                  "pm.test('responseCode DEPOSIT_BELOW_MINIMUM', () => pm.expect(body.responseCode).to.eql('DEPOSIT_BELOW_MINIMUM'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -11531,7 +12149,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"Heredia\",\n  \"propertyCode\": \"CAS-410\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 100000,\n  \"startDate\": \"2030-01-01\",\n  \"endDate\": \"2031-01-01\"\n}",
+              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"Heredia\",\n  \"canton\": \"Heredia\",\n  \"district\": \"Mercedes\",\n  \"propertyCode\": \"CAS-410\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 100000,\n  \"startDate\": \"2030-01-01\",\n  \"endDate\": \"2031-01-01\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11550,7 +12168,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode INVALID_DATE_RANGE', () => pm.expect(body.responseCode).to.eql('INVALID_DATE_RANGE'));"
+                  "pm.test('responseCode INVALID_DATE_RANGE', () => pm.expect(body.responseCode).to.eql('INVALID_DATE_RANGE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -11575,7 +12194,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"Heredia\",\n  \"propertyCode\": \"CAS-410\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 175000,\n  \"startDate\": \"2030-01-01\",\n  \"endDate\": \"2029-01-01\"\n}",
+              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"Heredia\",\n  \"canton\": \"Heredia\",\n  \"district\": \"Mercedes\",\n  \"propertyCode\": \"CAS-410\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 175000,\n  \"startDate\": \"2030-01-01\",\n  \"endDate\": \"2029-01-01\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11594,7 +12213,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode PROPERTY_PROVINCE_MISMATCH', () => pm.expect(body.responseCode).to.eql('PROPERTY_PROVINCE_MISMATCH'));"
+                  "pm.test('responseCode PROPERTY_PROVINCE_MISMATCH', () => pm.expect(body.responseCode).to.eql('PROPERTY_PROVINCE_MISMATCH'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -11619,7 +12239,97 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"San José\",\n  \"propertyCode\": \"CAS-410\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 175000,\n  \"startDate\": \"2030-01-01\",\n  \"endDate\": \"2031-01-01\"\n}",
+              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"San José\",\n  \"canton\": \"San José Central\",\n  \"district\": \"Merced\",\n  \"propertyCode\": \"CAS-410\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 175000,\n  \"startDate\": \"2030-01-01\",\n  \"endDate\": \"2031-01-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Regla - Distrito de otro cantón",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode DISTRICT_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('DISTRICT_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rentals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rentals"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"Heredia\",\n  \"canton\": \"Heredia\",\n  \"district\": \"Carmen\",\n  \"propertyCode\": \"CAS-410\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 175000,\n  \"startDate\": \"2030-01-01\",\n  \"endDate\": \"2031-01-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Regla - Sin cantón",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rentals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rentals"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"Heredia\",\n  \"district\": \"Mercedes\",\n  \"propertyCode\": \"CAS-410\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 175000,\n  \"startDate\": \"2030-01-01\",\n  \"endDate\": \"2031-01-01\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11638,7 +12348,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode PROPERTY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('PROPERTY_NOT_FOUND'));"
+                  "pm.test('responseCode PROPERTY_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('PROPERTY_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -11663,7 +12374,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"Heredia\",\n  \"propertyCode\": \"CAS-999\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 175000,\n  \"startDate\": \"2030-01-01\",\n  \"endDate\": \"2031-01-01\"\n}",
+              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"Heredia\",\n  \"canton\": \"Heredia\",\n  \"district\": \"Mercedes\",\n  \"propertyCode\": \"CAS-999\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 175000,\n  \"startDate\": \"2030-01-01\",\n  \"endDate\": \"2031-01-01\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11682,7 +12393,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode PROPERTY_ALREADY_RENTED', () => pm.expect(body.responseCode).to.eql('PROPERTY_ALREADY_RENTED'));"
+                  "pm.test('responseCode PROPERTY_ALREADY_RENTED', () => pm.expect(body.responseCode).to.eql('PROPERTY_ALREADY_RENTED'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -11707,7 +12419,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"Heredia\",\n  \"propertyCode\": \"CAS-410\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 175000,\n  \"startDate\": \"2030-03-01\",\n  \"endDate\": \"2030-12-01\"\n}",
+              "raw": "{\n  \"tenantName\": \"Inquilino Postman\",\n  \"province\": \"Heredia\",\n  \"canton\": \"Heredia\",\n  \"district\": \"Mercedes\",\n  \"propertyCode\": \"CAS-410\",\n  \"monthlyRent\": 350000,\n  \"deposit\": 175000,\n  \"startDate\": \"2030-03-01\",\n  \"endDate\": \"2030-12-01\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11758,7 +12470,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -12031,6 +12744,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -12075,7 +12789,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode DISTRICT_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('DISTRICT_NOT_FOUND'));"
+                  "pm.test('responseCode DISTRICT_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('DISTRICT_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -12119,7 +12834,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode CANTON_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CANTON_NOT_FOUND'));"
+                  "pm.test('responseCode CANTON_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CANTON_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -12163,7 +12879,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -12207,7 +12924,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode TRACKING_NUMBER_DUPLICATE', () => pm.expect(body.responseCode).to.eql('TRACKING_NUMBER_DUPLICATE'));"
+                  "pm.test('responseCode TRACKING_NUMBER_DUPLICATE', () => pm.expect(body.responseCode).to.eql('TRACKING_NUMBER_DUPLICATE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -12283,7 +13001,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -12356,7 +13075,7 @@
                   "const body = pm.response.json();",
                   "pm.test('responseCode RECORD_CREATED', () => pm.expect(body.responseCode).to.eql('RECORD_CREATED'));",
                   "pm.test('id SIN-NNN', () => pm.expect(body.data.id).to.match(/^SIN-\\d{3,}$/));",
-                  "pm.test(\"bank = \\\"BNCR\\\"\", () => pm.expect(body.data[\"bank\"]).to.eql(\"BNCR\"));",
+                  "pm.test(\"bankName = \\\"BAC Credomatic\\\"\", () => pm.expect(body.data[\"bankName\"]).to.eql(\"BAC Credomatic\"));",
                   "pm.collectionVariables.set('sinpeTransactionsId', body.data.id);"
                 ]
               }
@@ -12383,7 +13102,7 @@
             "description": "Crea un registro válido y guarda su id en {{sinpeTransactionsId}}.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"originPhone\": \"88990011\",\n  \"recipientPhone\": \"87654321\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"amount\": 15000,\n  \"bank\": \"BNCR\"\n}",
+              "raw": "{\n  \"originPhone\": \"88990011\",\n  \"recipientPhone\": \"87654321\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"bankName\": \"bac credomatic\",\n  \"amount\": 15000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -12443,7 +13162,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/sinpe-transactions?phone=88990011",
+              "raw": "{{baseUrl}}/api/sinpe-transactions?phone=88990011&bankName=BAC%20Credomatic",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -12455,6 +13174,10 @@
                 {
                   "key": "phone",
                   "value": "88990011"
+                },
+                {
+                  "key": "bankName",
+                  "value": "BAC Credomatic"
                 }
               ]
             }
@@ -12550,6 +13273,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -12594,7 +13318,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode SAME_PHONE_NUMBER', () => pm.expect(body.responseCode).to.eql('SAME_PHONE_NUMBER'));"
+                  "pm.test('responseCode SAME_PHONE_NUMBER', () => pm.expect(body.responseCode).to.eql('SAME_PHONE_NUMBER'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -12619,7 +13344,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"originPhone\": \"88990011\",\n  \"recipientPhone\": \"88990011\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"amount\": 15000,\n  \"bank\": \"BNCR\"\n}",
+              "raw": "{\n  \"originPhone\": \"88990011\",\n  \"recipientPhone\": \"88990011\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"bankName\": \"bac credomatic\",\n  \"amount\": 15000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -12638,7 +13363,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -12663,7 +13389,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"originPhone\": \"1234\",\n  \"recipientPhone\": \"87654321\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"amount\": 15000,\n  \"bank\": \"BNCR\"\n}",
+              "raw": "{\n  \"originPhone\": \"1234\",\n  \"recipientPhone\": \"87654321\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"bankName\": \"bac credomatic\",\n  \"amount\": 15000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -12682,7 +13408,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode DAILY_LIMIT_EXCEEDED', () => pm.expect(body.responseCode).to.eql('DAILY_LIMIT_EXCEEDED'));"
+                  "pm.test('responseCode DAILY_LIMIT_EXCEEDED', () => pm.expect(body.responseCode).to.eql('DAILY_LIMIT_EXCEEDED'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -12707,7 +13434,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"originPhone\": \"88990011\",\n  \"recipientPhone\": \"87654321\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"amount\": 90000,\n  \"bank\": \"BNCR\"\n}",
+              "raw": "{\n  \"originPhone\": \"88990011\",\n  \"recipientPhone\": \"87654321\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"bankName\": \"bac credomatic\",\n  \"amount\": 90000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -12726,7 +13453,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -12751,7 +13479,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"originPhone\": \"88990011\",\n  \"recipientPhone\": \"87654321\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"amount\": 0,\n  \"bank\": \"BNCR\"\n}",
+              "raw": "{\n  \"originPhone\": \"88990011\",\n  \"recipientPhone\": \"87654321\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"bankName\": \"bac credomatic\",\n  \"amount\": 0\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -12770,7 +13498,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode BANK_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('BANK_NOT_FOUND'));"
+                  "pm.test('responseCode BANK_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('BANK_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -12795,7 +13524,52 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"originPhone\": \"88990011\",\n  \"recipientPhone\": \"87654321\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"amount\": 15000,\n  \"bank\": \"Banco Ficticio\"\n}",
+              "raw": "{\n  \"originPhone\": \"88990011\",\n  \"recipientPhone\": \"87654321\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"bankName\": \"Banco Ficticio\",\n  \"amount\": 15000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Regla - Sin banco",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sinpe-transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sinpe-transactions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"originPhone\": \"88990011\",\n  \"recipientPhone\": \"87654321\",\n  \"recipientName\": \"Destinatario Postman\",\n  \"amount\": 15000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -12846,7 +13620,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -13117,6 +13892,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -13161,7 +13937,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -13205,7 +13982,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -13249,7 +14027,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -13293,7 +14072,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode COURSE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('COURSE_NOT_FOUND'));"
+                  "pm.test('responseCode COURSE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('COURSE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -13369,7 +14149,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -13641,6 +14422,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -13685,7 +14467,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode DOSES_EXCEED_TOTAL', () => pm.expect(body.responseCode).to.eql('DOSES_EXCEED_TOTAL'));"
+                  "pm.test('responseCode DOSES_EXCEED_TOTAL', () => pm.expect(body.responseCode).to.eql('DOSES_EXCEED_TOTAL'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -13729,7 +14512,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VACCINE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('VACCINE_NOT_FOUND'));"
+                  "pm.test('responseCode VACCINE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('VACCINE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -13773,7 +14557,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VACCINATION_DUPLICATE', () => pm.expect(body.responseCode).to.eql('VACCINATION_DUPLICATE'));"
+                  "pm.test('responseCode VACCINATION_DUPLICATE', () => pm.expect(body.responseCode).to.eql('VACCINATION_DUPLICATE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -13849,7 +14634,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -14122,6 +14908,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -14166,7 +14953,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -14210,7 +14998,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));"
+                  "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -14254,7 +15043,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode BRAND_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('BRAND_NOT_FOUND'));"
+                  "pm.test('responseCode BRAND_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('BRAND_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -14298,7 +15088,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode FUEL_TYPE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('FUEL_TYPE_NOT_FOUND'));"
+                  "pm.test('responseCode FUEL_TYPE_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('FUEL_TYPE_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -14342,7 +15133,8 @@
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode LICENSE_PLATE_DUPLICATE', () => pm.expect(body.responseCode).to.eql('LICENSE_PLATE_DUPLICATE'));"
+                  "pm.test('responseCode LICENSE_PLATE_DUPLICATE', () => pm.expect(body.responseCode).to.eql('LICENSE_PLATE_DUPLICATE'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -14418,7 +15210,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -14456,8 +15249,8 @@
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode CATALOG_FOUND', () => pm.expect(body.responseCode).to.eql('CATALOG_FOUND'));",
-                  "pm.test('listas provinces, meterSectors, m3Rates', () => pm.expect(Object.keys(body.data)).to.eql([\"provinces\",\"meterSectors\",\"m3Rates\"]));",
-                  "pm.test('listas con datos', () => [\"provinces\",\"meterSectors\",\"m3Rates\"].forEach(k => pm.expect(body.data[k].length).to.be.above(0)));"
+                  "pm.test('listas provinces, cantons, districts, m3Rates, meterSectors', () => pm.expect(Object.keys(body.data)).to.eql([\"provinces\",\"cantons\",\"districts\",\"m3Rates\",\"meterSectors\"]));",
+                  "pm.test('listas con datos', () => [\"provinces\",\"cantons\",\"districts\",\"m3Rates\",\"meterSectors\"].forEach(k => pm.expect(body.data[k].length).to.be.above(0)));"
                 ]
               }
             }
@@ -14476,7 +15269,7 @@
                 "catalog"
               ]
             },
-            "description": "Llamar al abrir WatListActivity / WatCrudActivity y hacer @Upsert en Room: tbl_provincias, tbl_sectores_medidor, tbl_tarifa_m3."
+            "description": "Llamar al abrir WatListActivity / WatCrudActivity y hacer @Upsert en Room: tbl_provincias, tbl_cantones, tbl_distritos, tbl_tarifa_m3, tbl_sectores_medidor."
           }
         },
         {
@@ -14491,6 +15284,8 @@
                   "const body = pm.response.json();",
                   "pm.test('responseCode RECORD_CREATED', () => pm.expect(body.responseCode).to.eql('RECORD_CREATED'));",
                   "pm.test('id WAT-NNN', () => pm.expect(body.data.id).to.match(/^WAT-\\d{3,}$/));",
+                  "pm.test(\"canton = \\\"Alajuela Central\\\"\", () => pm.expect(body.data[\"canton\"]).to.eql(\"Alajuela Central\"));",
+                  "pm.test(\"district = \\\"Alajuela\\\"\", () => pm.expect(body.data[\"district\"]).to.eql(\"Alajuela\"));",
                   "pm.test(\"consumptionM3 = 35\", () => pm.expect(body.data[\"consumptionM3\"]).to.eql(35));",
                   "pm.test(\"estimatedCost = 17500\", () => pm.expect(body.data[\"estimatedCost\"]).to.eql(17500));",
                   "pm.collectionVariables.set('waterReadingsId', body.data.id);"
@@ -14519,7 +15314,7 @@
             "description": "Crea un registro válido y guarda su id en {{waterReadingsId}}.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"meterNumber\": \"MED-POSTMAN\",\n  \"province\": \"Alajuela\",\n  \"sector\": \"Sector Norte - Alajuela\",\n  \"previousReading\": 1250,\n  \"currentReading\": 1285\n}",
+              "raw": "{\n  \"meterNumber\": \"MED-POSTMAN\",\n  \"province\": \"Alajuela\",\n  \"canton\": \"Alajuela Central\",\n  \"district\": \"Alajuela\",\n  \"sector\": \"Sector Norte - Alajuela\",\n  \"previousReading\": 1250,\n  \"currentReading\": 1285\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14579,7 +15374,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/water-readings?province=Alajuela&sector=Sector%20Norte%20-%20Alajuela",
+              "raw": "{{baseUrl}}/api/water-readings?province=Alajuela&canton=Alajuela%20Central&sector=Sector%20Norte%20-%20Alajuela",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -14591,6 +15386,10 @@
                 {
                   "key": "province",
                   "value": "Alajuela"
+                },
+                {
+                  "key": "canton",
+                  "value": "Alajuela Central"
                 },
                 {
                   "key": "sector",
@@ -14691,6 +15490,7 @@
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
                   "pm.test('responseCode VALIDATION_ERROR', () => pm.expect(body.responseCode).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));",
                   "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
                 ]
               }
@@ -14735,7 +15535,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode READING_LOWER_THAN_PREVIOUS', () => pm.expect(body.responseCode).to.eql('READING_LOWER_THAN_PREVIOUS'));"
+                  "pm.test('responseCode READING_LOWER_THAN_PREVIOUS', () => pm.expect(body.responseCode).to.eql('READING_LOWER_THAN_PREVIOUS'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -14760,7 +15561,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"meterNumber\": \"MED-POSTMAN\",\n  \"province\": \"Alajuela\",\n  \"sector\": \"Sector Norte - Alajuela\",\n  \"previousReading\": 1250,\n  \"currentReading\": 1000\n}",
+              "raw": "{\n  \"meterNumber\": \"MED-POSTMAN\",\n  \"province\": \"Alajuela\",\n  \"canton\": \"Alajuela Central\",\n  \"district\": \"Alajuela\",\n  \"sector\": \"Sector Norte - Alajuela\",\n  \"previousReading\": 1250,\n  \"currentReading\": 1000\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14779,7 +15580,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode SECTOR_PROVINCE_MISMATCH', () => pm.expect(body.responseCode).to.eql('SECTOR_PROVINCE_MISMATCH'));"
+                  "pm.test('responseCode SECTOR_PROVINCE_MISMATCH', () => pm.expect(body.responseCode).to.eql('SECTOR_PROVINCE_MISMATCH'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -14804,7 +15606,52 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"meterNumber\": \"MED-POSTMAN\",\n  \"province\": \"Heredia\",\n  \"sector\": \"Sector Norte - Alajuela\",\n  \"previousReading\": 1250,\n  \"currentReading\": 1285\n}",
+              "raw": "{\n  \"meterNumber\": \"MED-POSTMAN\",\n  \"province\": \"Heredia\",\n  \"canton\": \"Heredia\",\n  \"district\": \"Mercedes\",\n  \"sector\": \"Sector Norte - Alajuela\",\n  \"previousReading\": 1250,\n  \"currentReading\": 1285\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Regla - Cantón de otra provincia",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('responseCode CANTON_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('CANTON_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/water-readings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "water-readings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"meterNumber\": \"MED-POSTMAN\",\n  \"province\": \"Alajuela\",\n  \"canton\": \"San José Central\",\n  \"district\": \"Alajuela\",\n  \"sector\": \"Sector Norte - Alajuela\",\n  \"previousReading\": 1250,\n  \"currentReading\": 1285\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14823,7 +15670,8 @@
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode SECTOR_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('SECTOR_NOT_FOUND'));"
+                  "pm.test('responseCode SECTOR_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('SECTOR_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }
@@ -14848,7 +15696,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"meterNumber\": \"MED-POSTMAN\",\n  \"province\": \"Alajuela\",\n  \"sector\": \"Sector Luna\",\n  \"previousReading\": 1250,\n  \"currentReading\": 1285\n}",
+              "raw": "{\n  \"meterNumber\": \"MED-POSTMAN\",\n  \"province\": \"Alajuela\",\n  \"canton\": \"Alajuela Central\",\n  \"district\": \"Alajuela\",\n  \"sector\": \"Sector Luna\",\n  \"previousReading\": 1250,\n  \"currentReading\": 1285\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14899,7 +15747,8 @@
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
-                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));"
+                  "pm.test('responseCode RECORD_NOT_FOUND', () => pm.expect(body.responseCode).to.eql('RECORD_NOT_FOUND'));",
+                  "pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"
                 ]
               }
             }

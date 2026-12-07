@@ -20,11 +20,12 @@ const bid = { name: 'Oferente Postman', articleCode: 'ART-003', description: 'Of
 const client = { companyName: 'Postman Corp', corporateId: '3101999888', province: 'san jose', canton: 'escazu', district: 'san rafael', services: ['desarrollo', 'Soporte'] };
 const contribution = { name: 'Persona Postman', contributionsTotal: 450, month: 3, year: '{{currentYear}}', contributionType: 'Ordinario' };
 const labTest = { testName: 'prueba de ph', sampleCode: 'SMP-POSTMAN-1', resultValue: 7.35 };
-const event = { eventName: 'Evento Postman', location: 'Auditorio Principal', province: 'San José', capacity: 250, eventDate: '{{futureDateTime}}', category: 'Congreso' };
+const event = { eventName: 'Evento Postman', location: 'Auditorio Principal', province: 'San José', canton: 'san jose central', district: 'carmen', capacity: 250, eventDate: '{{futureDateTime}}' };
+const heredia = { province: 'Heredia', canton: 'Heredia', district: 'Mercedes' };
 const exchange = { originCurrency: 'CRC', targetCurrency: 'USD', amountOriginal: 51550 };
 const flight = { flightNumber: 'AV-640', origin: 'SJO', destination: 'Bogotá (BOG)', aircraftModel: 'A320', totalPassengers: 160 };
-const inventoryItem = { barcode: '7441009999001', productName: 'Teclado Postman', currentStock: 5, minStock: 10, category: 'Electrónica', warehouse: 'Bodega Alajuela' };
-const book = { title: 'Libro Postman', author: 'Autor de Prueba', isbn: '978-0307474728', pages: 417, publishYear: 1967, genre: 'Novela' };
+const inventoryItem = { barcode: '7441009999001', productName: 'Teclado Postman', category: 'electronica', currentStock: 5, minStock: 10, warehouse: 'Bodega Alajuela' };
+const book = { title: 'Libro Postman', author: 'Autor de Prueba', genre: 'novela', isbn: '978-0307474728', pages: 417, publishYear: 1967 };
 const license = { idCard: '109990888', licenseType: 'b1', issueDate: '2025-01-10' };
 const campaign = { campaignName: 'Campaña Postman', channel: 'Redes Sociales', budget: 2000, actualExpense: 1450, active: true, startDate: '2025-01-15', endDate: '2025-03-31' };
 const prescription = { patientName: 'Paciente Postman', medication: 'Amoxicilina 500mg', intervalHours: 8 };
@@ -35,13 +36,13 @@ const stock = { drugName: 'Insulina NPH', batchNumber: 'LOTE-POSTMAN-1', laborat
 const product = { productCode: '7441000999', name: 'Café Postman 500g', category: 'Abarrotes', price: 3000, taxRate: 13 };
 const applicant = { applicantName: 'Postulante Postman', email: 'postman@example.com', position: 'Analista de Datos', expYears: 4, status: 'entrevistado', academicDegree: 'Licenciatura' };
 const delivery = { centerName: 'Centro Postman', materialType: 'plastico', weightKg: 12.5 };
-const rental = { tenantName: 'Inquilino Postman', province: 'Heredia', propertyCode: 'CAS-410', monthlyRent: 350000, deposit: 175000, startDate: '2030-01-01', endDate: '2031-01-01' };
+const rental = { tenantName: 'Inquilino Postman', ...heredia, propertyCode: 'CAS-410', monthlyRent: 350000, deposit: 175000, startDate: '2030-01-01', endDate: '2031-01-01' };
 const shipment = { trackingNumber: 'CR-POSTMAN1', recipient: 'Destinatario Postman', province: 'Puntarenas', canton: 'Puntarenas', district: 'Chacarita', weightKg: 3.2 };
-const sinpe = { originPhone: '88990011', recipientPhone: '87654321', recipientName: 'Destinatario Postman', amount: 15000, bank: 'BNCR' };
+const sinpe = { originPhone: '88990011', recipientPhone: '87654321', recipientName: 'Destinatario Postman', bankName: 'bac credomatic', amount: 15000 };
 const training = { courseName: 'Android Kotlin Avanzado', instructor: 'Ing. Ricardo Calvo', hours: 40, grade: 85 };
 const vaccination = { patientName: 'Paciente Postman', vaccineName: 'tetanica', appliedDoses: 1 };
 const vehicle = { licensePlate: 'pmn-123456', brand: 'toyota', fuelType: 'diesel', passengerCapacity: 5 };
-const reading = { meterNumber: 'MED-POSTMAN', province: 'Alajuela', sector: 'Sector Norte - Alajuela', previousReading: 1250, currentReading: 1285 };
+const reading = { meterNumber: 'MED-POSTMAN', province: 'Alajuela', canton: 'Alajuela Central', district: 'Alajuela', sector: 'Sector Norte - Alajuela', previousReading: 1250, currentReading: 1285 };
 
 module.exports = {
     appointments: {
@@ -120,17 +121,18 @@ module.exports = {
 
     events: {
         create: event,
-        expect: { location: 'Auditorio Principal', province: 'San José' },
-        filter: { location: 'Auditorio Principal', province: 'San José' },
+        expect: { location: 'Auditorio Principal', province: 'San José', canton: 'San José Central', district: 'Carmen' },
+        filter: { location: 'Auditorio Principal', province: 'San José', district: 'Carmen' },
         update: { capacity: 300 },
         expectUpdate: { capacity: 300 },
         invalid: [
             ['Aforo mayor a la capacidad de la sede', w(event, { capacity: 301 }), 400, 'CAPACITY_EXCEEDED'],
             ['Fecha en el pasado', w(event, { eventDate: '{{pastDateTime}}' }), 400, 'EVENT_DATE_NOT_FUTURE'],
-            ['Sede de otra provincia', w(event, { province: 'Heredia' }), 400, 'VENUE_PROVINCE_MISMATCH'],
+            ['Sede de otra provincia', w(event, heredia), 400, 'VENUE_PROVINCE_MISMATCH'],
             ['Sede inexistente', w(event, { location: 'Estadio Imaginario' }), 400, 'VENUE_NOT_FOUND'],
             ['Provincia inexistente', w(event, { province: 'Atlántida' }), 400, 'PROVINCE_NOT_FOUND'],
-            ['Categoría inexistente', w(event, { category: 'Boda' }), 400, 'EVENT_CATEGORY_NOT_FOUND']
+            ['Cantón de otra provincia', w(event, { canton: 'Heredia' }), 400, 'CANTON_NOT_FOUND'],
+            ['Distrito de otro cantón', w(event, { district: 'San Rafael' }), 400, 'DISTRICT_NOT_FOUND']
         ]
     },
 
@@ -171,6 +173,7 @@ module.exports = {
             ['Código de barras duplicado', inventoryItem, 409, 'BARCODE_DUPLICATE'],
             ['Código de barras inválido', w(inventoryItem, { barcode: 'abc' }), 400, 'VALIDATION_ERROR'],
             ['Categoría inexistente', w(inventoryItem, { barcode: '7441009999002', category: 'Juguetes' }), 400, 'CATEGORY_NOT_FOUND'],
+            ['Sin categoría', w(inventoryItem, { barcode: '7441009999002', category: undefined }), 400, 'VALIDATION_ERROR'],
             ['Bodega inexistente', w(inventoryItem, { barcode: '7441009999002', warehouse: 'Bodega Marte' }), 400, 'WAREHOUSE_NOT_FOUND']
         ]
     },
@@ -185,7 +188,8 @@ module.exports = {
             ['Año antes de 1500', w(book, { publishYear: 1499 }), 400, 'VALIDATION_ERROR'],
             ['Año futuro', w(book, { publishYear: 3000 }), 400, 'VALIDATION_ERROR'],
             ['Páginas en cero', w(book, { pages: 0 }), 400, 'VALIDATION_ERROR'],
-            ['Género inexistente', w(book, { genre: 'Terror cósmico' }), 400, 'GENRE_NOT_FOUND']
+            ['Género inexistente', w(book, { genre: 'Terror cósmico' }), 400, 'GENRE_NOT_FOUND'],
+            ['Sin género', w(book, { genre: undefined }), 400, 'VALIDATION_ERROR']
         ]
     },
 
@@ -329,14 +333,16 @@ module.exports = {
 
     rentals: {
         create: rental,
-        expect: { totalDays: 365 },
-        filter: { province: 'Heredia', minRent: '300000', maxRent: '400000' },
+        expect: { totalDays: 365, canton: 'Heredia', district: 'Mercedes' },
+        filter: { province: 'Heredia', district: 'Mercedes', minRent: '300000', maxRent: '400000' },
         update: { endDate: '2030-07-01' },
         expectUpdate: { totalDays: 181 },
         invalid: [
             ['Depósito bajo el 50%', w(rental, { deposit: 100000 }), 400, 'DEPOSIT_BELOW_MINIMUM'],
             ['Fin antes del inicio', w(rental, { endDate: '2029-01-01' }), 400, 'INVALID_DATE_RANGE'],
-            ['Propiedad de otra provincia', w(rental, { province: 'San José' }), 400, 'PROPERTY_PROVINCE_MISMATCH'],
+            ['Propiedad de otra provincia', w(rental, { province: 'San José', canton: 'San José Central', district: 'Merced' }), 400, 'PROPERTY_PROVINCE_MISMATCH'],
+            ['Distrito de otro cantón', w(rental, { district: 'Carmen' }), 400, 'DISTRICT_NOT_FOUND'],
+            ['Sin cantón', w(rental, { canton: undefined }), 400, 'VALIDATION_ERROR'],
             ['Propiedad inexistente', w(rental, { propertyCode: 'CAS-999' }), 400, 'PROPERTY_NOT_FOUND'],
             ['Fechas traslapadas', w(rental, { startDate: '2030-03-01', endDate: '2030-12-01' }), 409, 'PROPERTY_ALREADY_RENTED']
         ]
@@ -358,8 +364,8 @@ module.exports = {
 
     'sinpe-transactions': {
         create: sinpe,
-        expect: { bank: 'BNCR' },
-        filter: { phone: '88990011' },
+        expect: { bankName: 'BAC Credomatic' },
+        filter: { phone: '88990011', bankName: 'BAC Credomatic' },
         update: { amount: 20000 },
         expectUpdate: { amount: 20000 },
         invalid: [
@@ -367,7 +373,8 @@ module.exports = {
             ['Teléfono sin 8 dígitos', w(sinpe, { originPhone: '1234' }), 400, 'VALIDATION_ERROR'],
             ['Supera el límite diario acumulado', w(sinpe, { amount: 90000 }), 400, 'DAILY_LIMIT_EXCEEDED'],
             ['Monto en cero', w(sinpe, { amount: 0 }), 400, 'VALIDATION_ERROR'],
-            ['Banco inexistente', w(sinpe, { bank: 'Banco Ficticio' }), 400, 'BANK_NOT_FOUND']
+            ['Banco inexistente', w(sinpe, { bankName: 'Banco Ficticio' }), 400, 'BANK_NOT_FOUND'],
+            ['Sin banco', w(sinpe, { bankName: undefined }), 400, 'VALIDATION_ERROR']
         ]
     },
 
@@ -415,13 +422,14 @@ module.exports = {
 
     'water-readings': {
         create: reading,
-        expect: { consumptionM3: 35, estimatedCost: 17500 },
-        filter: { province: 'Alajuela', sector: 'Sector Norte - Alajuela' },
+        expect: { canton: 'Alajuela Central', district: 'Alajuela', consumptionM3: 35, estimatedCost: 17500 },
+        filter: { province: 'Alajuela', canton: 'Alajuela Central', sector: 'Sector Norte - Alajuela' },
         update: { currentReading: 1300 },
         expectUpdate: { consumptionM3: 50, estimatedCost: 25000 },
         invalid: [
             ['Lectura actual menor a la anterior', w(reading, { currentReading: 1000 }), 400, 'READING_LOWER_THAN_PREVIOUS'],
-            ['Sector de otra provincia', w(reading, { province: 'Heredia' }), 400, 'SECTOR_PROVINCE_MISMATCH'],
+            ['Sector de otra provincia', w(reading, heredia), 400, 'SECTOR_PROVINCE_MISMATCH'],
+            ['Cantón de otra provincia', w(reading, { canton: 'San José Central' }), 400, 'CANTON_NOT_FOUND'],
             ['Sector inexistente', w(reading, { sector: 'Sector Luna' }), 400, 'SECTOR_NOT_FOUND']
         ]
     }

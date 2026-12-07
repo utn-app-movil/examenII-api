@@ -1,33 +1,18 @@
-const ApiResponse =
-    require('../utils/apiResponse');
+const ApiResponse = require('../utils/apiResponse');
+const { toErrorResponse } = require('../utils/httpErrors');
 
+/**
+ * Last middleware: every error becomes { data, responseCode, message } with a
+ * non-empty code and a Spanish message (see src/utils/httpErrors.js).
+ * Unexpected errors are logged and answered as 500 INTERNAL_ERROR without details.
+ */
 // eslint-disable-next-line no-unused-vars
 module.exports = (error, req, res, next) => {
+    const { status, responseCode, message, data } = toErrorResponse(error);
 
-    // Malformed JSON body sent to express.json()
-    if (error.type === 'entity.parse.failed') {
-        return res.status(400).json(
-            new ApiResponse(
-                null,
-                'INVALID_JSON',
-                'El cuerpo de la solicitud no es un JSON válido.'
-            )
-        );
-    }
-
-    const statusCode = error.statusCode || 500;
-
-    if (statusCode >= 500) {
+    if (status >= 500) {
         console.error(error);
     }
 
-    return res.status(statusCode).json(
-        new ApiResponse(
-            error.data ?? null,
-            error.responseCode || 'INTERNAL_ERROR',
-            statusCode >= 500 && !error.responseCode
-                ? 'Error interno del servidor.'
-                : error.message
-        )
-    );
+    return res.status(status).json(new ApiResponse(data, responseCode, message));
 };

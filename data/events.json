@@ -4,8 +4,9 @@
     "eventName": "Congreso de IA",
     "location": "Auditorio Principal",
     "province": "San José",
+    "canton": "San José Central",
+    "district": "Carmen",
     "capacity": 250,
-    "eventDate": "2025-06-20 09:00",
-    "category": "Congreso"
+    "eventDate": "2025-06-20 09:00"
   }
 ]

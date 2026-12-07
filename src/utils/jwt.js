@@ -3,7 +3,7 @@
  */
 const crypto = require('crypto');
 
-const AppError = require('./AppError');
+const { httpError } = require('./httpErrors');
 
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -24,7 +24,7 @@ function sign(payload, secret, expiresInSeconds, nowSeconds = Math.floor(Date.no
     return `${data}.${signature(data, secret)}`;
 }
 
-const invalidToken = () => new AppError('El token de autenticación no es válido.', 'INVALID_TOKEN', 401);
+const invalidToken = () => httpError('INVALID_TOKEN');
 
 /**
  * Returns the payload of a valid token. Throws AppError 401
@@ -57,7 +57,7 @@ function verify(token, secret, nowSeconds = Math.floor(Date.now() / 1000)) {
     }
 
     if (typeof payload.exp !== 'number' || payload.exp <= nowSeconds) {
-        throw new AppError('El token de autenticación expiró. Inicie sesión nuevamente.', 'TOKEN_EXPIRED', 401);
+        throw httpError('TOKEN_EXPIRED');
     }
 
     return payload;

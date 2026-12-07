@@ -105,7 +105,8 @@ function operations() {
 function implementedRoutes() {
     const mounts = {
         '/api/auth': require('../../src/routes/authRoutes'),
-        '/api/territory': require('../../src/routes/territoryRoutes')
+        '/api/territory': require('../../src/routes/territoryRoutes'),
+        '/api/currencies': require('../../src/routes/currencyRoutes')
     };
     const createCrudRouter = require('../../src/routes/crudRouter');
     modules.forEach(def => { mounts[`/api/${def.path}`] = createCrudRouter(def); });
@@ -157,10 +158,10 @@ describe('OpenAPI document', () => {
         }
     });
 
-    test('documented paths match the implemented routes (27 modules x 6 + login + 4 territory)', () => {
+    test('documented paths match the implemented routes (27 modules x 6 + login + currency rates + 4 territory)', () => {
         const documented = operations().map(o => `${o.method.toUpperCase()} ${o.path}`).sort();
         expect(documented).toEqual(implementedRoutes().sort());
-        expect(documented).toHaveLength(27 * 6 + 1 + 4);
+        expect(documented).toHaveLength(27 * 6 + 1 + 1 + 4);
     });
 
     test('every responseCode used in the source code is in the ResponseCode enum', () => {
@@ -184,7 +185,10 @@ describe('OpenAPI document', () => {
         let checked = 0;
         const check = (media, label) => {
             if (!media || !media.schema) return;
-            const examples = media.example !== undefined ? [media.example] : [];
+            const examples = [
+                ...(media.example !== undefined ? [media.example] : []),
+                ...Object.values(media.examples || {}).map(e => e.value)
+            ];
             for (const value of examples) {
                 checked++;
                 expect({ at: label, errors: validate(value, media.schema) }).toEqual({ at: label, errors: [] });
@@ -205,6 +209,63 @@ describe('OpenAPI document', () => {
             }
         }
         expect(checked).toBeGreaterThan(27 * 4);
+    });
+});
+
+describe('error responses (HTTP status other than 200 / 201)', () => {
+
+    const errorResponses = () => operations().flatMap(({ path: p, method, op }) => Object.entries(op.responses)
+        .filter(([status]) => !['200', '201'].includes(String(status)))
+        .map(([status, response]) => ({ at: `${method.toUpperCase()} ${p} ${status}`, status: Number(status), response: deref(response) })));
+
+    test('every operation documents 401 and 500, and every write documents 400', () => {
+        for (const { path: p, method, op } of operations()) {
+            const statuses = Object.keys(op.responses);
+            const at = `${method.toUpperCase()} ${p}`;
+            if (p !== '/api/auth/login') expect({ at, has401: statuses.includes('401') }).toEqual({ at, has401: true });
+            expect({ at, has500: statuses.includes('500') }).toEqual({ at, has500: true });
+            if (['post', 'put'].includes(method)) expect({ at, has400: statuses.includes('400') }).toEqual({ at, has400: true });
+        }
+    });
+
+    test('every error response has examples with a real responseCode and a non-empty message', () => {
+        const enumCodes = spec.components.schemas.ResponseCode.enum;
+        const list = errorResponses();
+        expect(list.length).toBeGreaterThan(27 * 10);
+
+        for (const { at, response } of list) {
+            const media = response.content['application/json'];
+            expect({ at, schema: media.schema }).toEqual({ at, schema: { $ref: '#/components/schemas/ErrorResponse' } });
+
+            const values = Object.values(media.examples || {}).map(e => e.value);
+            expect({ at, count: values.length > 0 }).toEqual({ at, count: true });
+            for (const value of values) {
+                expect({
+                    at,
+                    code: value.responseCode,
+                    inEnum: enumCodes.includes(value.responseCode),
+                    notSuccess: !/_(FOUND|CREATED|UPDATED|DELETED|SUCCESS)$/.test(value.responseCode) || /NOT_FOUND$/.test(value.responseCode),
+                    message: typeof value.message === 'string' && value.message.trim().length > 0
+                }).toEqual({ at, code: value.responseCode, inEnum: true, notSuccess: true, message: true });
+            }
+        }
+    });
+
+    test('400 examples of POST include VALIDATION_ERROR with the real list of required fields', () => {
+        for (const def of modules) {
+            const examples = spec.paths[`/api/${def.path}`].post.responses[400].content['application/json'].examples;
+            const required = Object.entries(def.fields).filter(([, f]) => f.required && !f.computed).map(([name]) => name);
+            expect({ module: def.key, fields: examples.VALIDATION_ERROR.value.data.map(e => e.field) }).toEqual({ module: def.key, fields: required });
+        }
+    });
+
+    test('every business rule code of a module is an example of its POST (400 or 409)', () => {
+        for (const def of modules) {
+            const responses = spec.paths[`/api/${def.path}`].post.responses;
+            const documented = ['400', '409'].flatMap(status => Object.values((responses[status] && responses[status].content['application/json'].examples) || {}).map(e => e.value.responseCode));
+            const codes = [...(def.businessRules || []).map(r => r[1]).filter(Boolean), ...(def.unique || []).map(u => u.code)];
+            expect({ module: def.key, missing: codes.filter(c => !documented.includes(c)) }).toEqual({ module: def.key, missing: [] });
+        }
     });
 });
 
@@ -237,6 +298,7 @@ describe('API responses match the documented schemas', () => {
         await check('post', '/api/auth/login', '/api/auth/login', { username: 'x', password: 'y' }, 401, plain);
         await check('get', '/api/territory/hierarchy', '/api/territory/hierarchy', undefined, 401, plain);
         await check('get', '/api/territory/hierarchy', '/api/territory/hierarchy', undefined, 200);
+        await check('get', '/api/currencies/rates', '/api/currencies/rates', undefined, 200);
         await check('get', '/api/territory/provinces', '/api/territory/provinces', undefined, 200);
         await check('get', '/api/territory/provinces/{provinceId}/cantons', '/api/territory/provinces/1/cantons', undefined, 200);
         await check('get', '/api/territory/provinces/{provinceId}/cantons', '/api/territory/provinces/0/cantons', undefined, 404);

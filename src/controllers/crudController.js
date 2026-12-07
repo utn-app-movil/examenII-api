@@ -12,48 +12,39 @@ const handle = fn => async (req, res, next) => {
 
 const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** Success message of each operation of a module (also used by the OpenAPI examples). */
+function successMessages({ label }) {
+    const ending = label.gender === 'f' ? 'a' : 'o';
+    const singular = capitalize(label.singular);
+    return {
+        CATALOG_FOUND: `Catálogo de ${label.plural} obtenido correctamente.`,
+        RECORDS_FOUND: `Lista de ${label.plural} obtenida correctamente.`,
+        RECORD_FOUND: `${singular} encontrad${ending} correctamente.`,
+        RECORD_CREATED: `${singular} cread${ending} correctamente.`,
+        RECORD_UPDATED: `${singular} actualizad${ending} correctamente.`,
+        RECORD_DELETED: `${singular} eliminad${ending} correctamente.`
+    };
+}
+
 /**
  * Controller for a module: GET catalog, GET list, GET by id, POST, PUT, DELETE.
  */
 function createCrudController(service) {
-    const { label } = service.def;
-    const ending = label.gender === 'f' ? 'a' : 'o';
-    const singular = capitalize(label.singular);
+    const messages = successMessages(service.def);
+    const ok = (status, data, code) => [status, data, code, messages[code]];
 
     return {
-        catalog: handle(async () => [
-            200, service.catalog(), 'CATALOG_FOUND',
-            `Catálogo de ${label.plural} obtenido correctamente.`
-        ]),
-
-        list: handle(async req => [
-            200, await service.list(req.query), 'RECORDS_FOUND',
-            `Lista de ${label.plural} obtenida correctamente.`
-        ]),
-
-        getById: handle(async req => [
-            200, await service.getById(req.params.id), 'RECORD_FOUND',
-            `${singular} encontrad${ending} correctamente.`
-        ]),
-
-        create: handle(async req => [
-            201, await service.create(req.body), 'RECORD_CREATED',
-            `${singular} cread${ending} correctamente.`
-        ]),
-
-        update: handle(async req => [
-            200, await service.update(req.params.id, req.body), 'RECORD_UPDATED',
-            `${singular} actualizad${ending} correctamente.`
-        ]),
-
-        remove: handle(async req => [
-            200, await service.remove(req.params.id), 'RECORD_DELETED',
-            `${singular} eliminad${ending} correctamente.`
-        ])
+        catalog: handle(async () => ok(200, service.catalog(), 'CATALOG_FOUND')),
+        list: handle(async req => ok(200, await service.list(req.query), 'RECORDS_FOUND')),
+        getById: handle(async req => ok(200, await service.getById(req.params.id), 'RECORD_FOUND')),
+        create: handle(async req => ok(201, await service.create(req.body), 'RECORD_CREATED')),
+        update: handle(async req => ok(200, await service.update(req.params.id, req.body), 'RECORD_UPDATED')),
+        remove: handle(async req => ok(200, await service.remove(req.params.id), 'RECORD_DELETED'))
     };
 }
 
 module.exports = {
     createCrudController,
+    successMessages,
     handle
 };

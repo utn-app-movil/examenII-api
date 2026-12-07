@@ -3,10 +3,10 @@
     "id": "LIB-901",
     "title": "Cien Años de Soledad",
     "author": "Gabriel García Márquez",
+    "genre": "Novela",
     "isbn": "978-0307474728",
     "pages": 417,
     "publishYear": 1967,
-    "genre": "Novela",
     "loanDays": 15
   }
 ]

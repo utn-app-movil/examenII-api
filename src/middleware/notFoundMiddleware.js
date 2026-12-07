@@ -1,22 +1,8 @@
-const ApiResponse =
-    require('../utils/apiResponse');
+const ApiResponse = require('../utils/apiResponse');
+const { errorBody } = require('../utils/httpErrors');
 
-module.exports = (
-    req,
-    res
-) => {
-
-    return res
-        .status(404)
-        .json(
-
-            new ApiResponse(
-
-                null,
-
-                'ENDPOINT_NOT_FOUND',
-
-                'Endpoint no encontrado.'
-            )
-        );
+/** No route matched: 404 ENDPOINT_NOT_FOUND. */
+module.exports = (req, res) => {
+    const { data, responseCode, message } = errorBody('ENDPOINT_NOT_FOUND');
+    return res.status(404).json(new ApiResponse(data, responseCode, message));
 };

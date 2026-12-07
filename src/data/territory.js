@@ -2,11 +2,13 @@
  * Costa Rica territorial division (provinces, cantons, districts).
  * Ids follow the INEC numbering: province "1", canton "101", district "10101".
  * The flat lists map 1:1 to the Room tables tbl_provincias, tbl_cantones and tbl_distritos.
+ * Canton 101 / 201 and district 10201 use the names of the specification
+ * ("San José Central", "Alajuela Central", "Escazú Centro").
  */
 const HIERARCHY = [
     ['San José', [
-        ['San José', ['Carmen', 'Merced', 'Hospital', 'Catedral', 'Zapote', 'San Francisco de Dos Ríos', 'Uruca', 'Mata Redonda', 'Pavas', 'Hatillo', 'San Sebastián']],
-        ['Escazú', ['Escazú', 'San Antonio', 'San Rafael']],
+        ['San José Central', ['Carmen', 'Merced', 'Hospital', 'Catedral', 'Zapote', 'San Francisco de Dos Ríos', 'Uruca', 'Mata Redonda', 'Pavas', 'Hatillo', 'San Sebastián']],
+        ['Escazú', ['Escazú Centro', 'San Antonio', 'San Rafael']],
         ['Desamparados', ['Desamparados', 'San Miguel', 'San Juan de Dios', 'San Rafael Arriba', 'San Antonio', 'Frailes', 'Patarrá', 'San Cristóbal', 'Rosario', 'Damas', 'San Rafael Abajo', 'Gravilias', 'Los Guido']],
         ['Puriscal', ['Santiago', 'Mercedes Sur', 'Barbacoas', 'Grifo Alto', 'San Rafael', 'Candelarita', 'Desamparaditos', 'San Antonio', 'Chires']],
         ['Tarrazú', ['San Marcos', 'San Lorenzo', 'San Carlos']],
@@ -27,7 +29,7 @@ const HIERARCHY = [
         ['León Cortés Castro', ['San Pablo', 'San Andrés', 'Llano Bonito', 'San Isidro', 'Santa Cruz', 'San Antonio']]
     ]],
     ['Alajuela', [
-        ['Alajuela', ['Alajuela', 'San José', 'Carrizal', 'San Antonio', 'Guácima', 'San Isidro', 'Sabanilla', 'San Rafael', 'Río Segundo', 'Desamparados', 'Turrúcares', 'Tambor', 'Garita', 'Sarapiquí']],
+        ['Alajuela Central', ['Alajuela', 'San José', 'Carrizal', 'San Antonio', 'Guácima', 'San Isidro', 'Sabanilla', 'San Rafael', 'Río Segundo', 'Desamparados', 'Turrúcares', 'Tambor', 'Garita', 'Sarapiquí']],
         ['San Ramón', ['San Ramón', 'Santiago', 'San Juan', 'Piedades Norte', 'Piedades Sur', 'San Rafael', 'San Isidro', 'Ángeles', 'Alfaro', 'Volio', 'Concepción', 'Zapotal', 'Peñas Blancas', 'San Lorenzo']],
         ['Grecia', ['Grecia', 'San Isidro', 'San José', 'San Roque', 'Tacares', 'Puente de Piedra', 'Bolívar']],
         ['San Mateo', ['San Mateo', 'Desmonte', 'Jesús María', 'Labrador']],
@@ -124,8 +126,23 @@ HIERARCHY.forEach(([provinceName, cantonList], p) => {
     });
 });
 
+/**
+ * Nested view (province -> cantons -> districts), the shape used by the login
+ * response (catalogs.provinces) and GET /api/territory/hierarchy.
+ */
+const hierarchy = provinces.map(province => ({
+    id: province.id,
+    name: province.name,
+    cantons: cantons.filter(c => c.provinceId === province.id).map(canton => ({
+        id: canton.id,
+        name: canton.name,
+        districts: districts.filter(d => d.cantonId === canton.id).map(({ id, name }) => ({ id, name }))
+    }))
+}));
+
 module.exports = {
     provinces,
     cantons,
-    districts
+    districts,
+    hierarchy
 };

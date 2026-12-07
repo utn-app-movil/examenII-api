@@ -1,4 +1,5 @@
-const { currencies, exchangeRates } = require('../data/shared');
+const { currencies } = require('../data/shared');
+const { exchangeRatesCatalog } = require('./helpers');
 const { round, round2 } = require('../utils/numberUtils');
 
 module.exports = {
@@ -19,15 +20,11 @@ module.exports = {
     },
 
     catalog: {
+        exchangeRates: exchangeRatesCatalog,
         currencies: {
             table: 'tbl_monedas',
-            description: 'Monedas disponibles.',
+            description: 'Monedas disponibles (DropdownLists de moneda origen / destino).',
             data: currencies
-        },
-        exchangeRates: {
-            table: 'tbl_tasas_cambio',
-            description: 'Tasa oficial: colones (CRC) por unidad de cada moneda.',
-            data: exchangeRates
         }
     },
 

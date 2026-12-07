@@ -1,4 +1,4 @@
-const { text, optionalText } = require('./helpers');
+const { text, optionalText, exchangeRatesCatalog } = require('./helpers');
 const { productCategories } = require('../data/shared');
 const { round2 } = require('../utils/numberUtils');
 
@@ -36,7 +36,8 @@ module.exports = {
                 { code: 'RED1', description: 'Canasta básica 1%', rate: 1.0 },
                 { code: 'EXE', description: 'Exento', rate: 0.0 }
             ]
-        }
+        },
+        exchangeRates: exchangeRatesCatalog
     },
 
     filters: {

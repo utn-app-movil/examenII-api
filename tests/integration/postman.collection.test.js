@@ -114,7 +114,7 @@ const requests = flatten(collection.item);
 
 test('the collection has a folder per module, bearer auth and assertions in every request', () => {
     expect(collection.item.map(f => f.name)).toEqual([
-        '00. Autenticación', '00. Territorio',
+        '00. Autenticación', '00. Errores generales', '00. Monedas', '00. Territorio',
         ...modules.map((def, i) => `${String(i + 1).padStart(2, '0')}. ${def.activity} - ${def.title}`)
     ]);
     expect(collection.auth.type).toBe('bearer');

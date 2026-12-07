@@ -116,11 +116,17 @@ describe('5. lab-tests', () => {
 });
 
 describe('6. events', () => {
-    const body = { eventName: 'E', location: 'teatro nacional', province: 'San José', capacity: 1100, eventDate: future };
+    const body = { eventName: 'E', location: 'teatro nacional', province: 'San José', canton: 'san jose central', district: 'catedral', capacity: 1100, eventDate: future };
 
     test('capacity equal to the venue maximum is allowed', () => {
-        expect(build('events', body)).toMatchObject({ location: 'Teatro Nacional', capacity: 1100, category: null });
+        expect(build('events', body)).toMatchObject({ location: 'Teatro Nacional', canton: 'San José Central', district: 'Catedral', capacity: 1100 });
         fails('events', { ...body, capacity: 1101 }, 'CAPACITY_EXCEEDED');
+    });
+
+    test('canton and district are required and must belong to the province / canton', () => {
+        fails('events', { ...body, canton: 'Escazú', district: 'Carmen' }, 'DISTRICT_NOT_FOUND');
+        fails('events', { ...body, canton: 'Alajuela Central' }, 'CANTON_NOT_FOUND');
+        fails('events', { ...body, district: undefined }, 'VALIDATION_ERROR');
     });
 });
 
@@ -150,15 +156,16 @@ describe('8. flights', () => {
 
 describe('9. inventory', () => {
     test.each([[10, 10, true], [9, 10, true], [11, 10, false]])('stock %i / min %i -> alert %p', (currentStock, minStock, alert) => {
-        expect(build('inventory', { barcode: '12345678', productName: 'P', currentStock, minStock }).lowStockAlert).toBe(alert);
+        expect(build('inventory', { barcode: '12345678', productName: 'P', category: 'Oficina', currentStock, minStock }).lowStockAlert).toBe(alert);
     });
 });
 
 describe('10. books', () => {
-    const body = { title: 'T', author: 'A', isbn: '0-306-40615-2', pages: 1, publishYear: currentYear() };
+    const body = { title: 'T', author: 'A', genre: 'Novela', isbn: '0-306-40615-2', pages: 1, publishYear: currentYear() };
 
-    test('current year allowed, next year not', () => {
-        expect(build('books', body).loanDays).toBeNull();
+    test('current year allowed, next year not; genre is required', () => {
+        expect(build('books', body).loanDays).toBe(15);
+        fails('books', { ...body, genre: undefined }, 'VALIDATION_ERROR');
         fails('books', { ...body, publishYear: currentYear() + 1 }, 'VALIDATION_ERROR');
     });
 
@@ -301,10 +308,10 @@ describe('20. recycling', () => {
 });
 
 describe('21. rentals', () => {
-    const body = { tenantName: 'T', province: 'limon', propertyCode: 'loc-701', monthlyRent: 100000, deposit: 50000, startDate: '2030-01-01', endDate: '2030-01-31' };
+    const body = { tenantName: 'T', province: 'limon', canton: 'limon', district: 'rio blanco', propertyCode: 'loc-701', monthlyRent: 100000, deposit: 50000, startDate: '2030-01-01', endDate: '2030-01-31' };
 
     test('deposit exactly 50% is allowed; totalDays calculated', () => {
-        expect(build('rentals', body)).toMatchObject({ province: 'Limón', propertyCode: 'LOC-701', totalDays: 30 });
+        expect(build('rentals', body)).toMatchObject({ province: 'Limón', canton: 'Limón', district: 'Río Blanco', propertyCode: 'LOC-701', totalDays: 30 });
         fails('rentals', { ...body, deposit: 49999.99 }, 'DEPOSIT_BELOW_MINIMUM');
     });
 
@@ -316,19 +323,21 @@ describe('21. rentals', () => {
 });
 
 describe('22. shipments', () => {
-    test.each([['San José', 'Escazú', 'Escazú', 1, 2400], ['Limón', 'Pococí', 'Guápiles', 0.5, 3275]])('%s: %p kg -> %p', (province, canton, district, weightKg, cost) => {
+    test.each([['San José', 'Escazú', 'Escazú Centro', 1, 2400], ['Limón', 'Pococí', 'Guápiles', 0.5, 3275]])('%s: %p kg -> %p', (province, canton, district, weightKg, cost) => {
         expect(build('shipments', { trackingNumber: 't', recipient: 'R', province, canton, district, weightKg }))
             .toMatchObject({ trackingNumber: 'T', shippingCost: cost, status: 'Pendiente' });
     });
 });
 
 describe('23. sinpe-transactions', () => {
-    const body = { originPhone: '88881111', recipientPhone: '87654321', recipientName: 'M', amount: 40000 };
+    const body = { originPhone: '88881111', recipientPhone: '87654321', recipientName: 'M', bankName: 'BAC Credomatic', amount: 40000 };
     const todayAt = time => `${today()} ${time}`;
     const sent = (amount, dateTime, originPhone = '88881111') => ({ id: `SIN-${amount}`, ...body, originPhone, amount, sinpeDateTime: dateTime });
 
-    test('sinpeDateTime is now; bank accepted by name and stored as code', () => {
-        expect(build('sinpe-transactions', { ...body, bank: 'bac credomatic' })).toMatchObject({ bank: 'BAC', sinpeDateTime: expect.stringMatching(new RegExp(`^${today()} `)) });
+    test('sinpeDateTime is now; bankName accepted by name or code and stored as the name', () => {
+        expect(build('sinpe-transactions', { ...body, bankName: 'bac credomatic' })).toMatchObject({ bankName: 'BAC Credomatic', sinpeDateTime: expect.stringMatching(new RegExp(`^${today()} `)) });
+        expect(build('sinpe-transactions', { ...body, bankName: 'bncr' }).bankName).toBe('Banco Nacional de Costa Rica');
+        fails('sinpe-transactions', { ...body, bankName: undefined }, 'VALIDATION_ERROR');
     });
 
     test('daily limit counts only today and the same origin phone', () => {
@@ -381,7 +390,7 @@ describe('26. vehicles', () => {
 });
 
 describe('27. water-readings', () => {
-    const body = { meterNumber: 'm-1', province: 'San José', sector: 'sector este - san jose', previousReading: 100, currentReading: 100 };
+    const body = { meterNumber: 'm-1', province: 'San José', canton: 'Escazú', district: 'San Rafael', sector: 'sector este - san jose', previousReading: 100, currentReading: 100 };
 
     test('equal readings -> zero consumption', () => {
         expect(build('water-readings', body)).toMatchObject({ meterNumber: 'M-1', sector: 'Sector Este - San José', consumptionM3: 0, estimatedCost: 0 });

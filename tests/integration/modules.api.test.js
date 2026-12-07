@@ -187,7 +187,7 @@ describe('common behaviour', () => {
     });
 
     test('sinpe daily limit accumulates across requests', async () => {
-        const send = amount => api.post('/api/sinpe-transactions').send({ originPhone: '70000000', recipientPhone: '60000000', recipientName: 'R', amount });
+        const send = amount => api.post('/api/sinpe-transactions').send({ originPhone: '70000000', recipientPhone: '60000000', recipientName: 'R', bankName: 'BCR', amount });
         expect((await send(60000)).status).toBe(201);
         expect((await send(40000)).status).toBe(201);
         const res = await send(1);

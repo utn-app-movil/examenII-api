@@ -1,4 +1,4 @@
-const { text, optionalText, provincesCatalog, resolveLocation, RULE } = require('./helpers');
+const { text, territoryCatalogs, resolveLocation, RULE } = require('./helpers');
 const { sameText } = require('../utils/textUtils');
 
 module.exports = {
@@ -13,14 +13,15 @@ module.exports = {
     fields: {
         eventName: text('Nombre del evento.'),
         location: text('Sede (tbl_sedes_eventos).'),
-        province: text('Provincia (tbl_provincias); debe coincidir con la de la sede.'),
+        province: text('Provincia (spnProvince, tbl_provincias); debe coincidir con la de la sede.'),
+        canton: text('Cantón de la provincia (spnCanton, tbl_cantones).'),
+        district: text('Distrito del cantón (spnDistrict, tbl_distritos).'),
         capacity: { type: 'integer', required: true, min: 1, description: 'Aforo; no puede superar la capacidad máxima de la sede.' },
-        eventDate: { type: 'datetime', required: true, description: 'Fecha y hora del evento (YYYY-MM-DD HH:mm), posterior a la actual.' },
-        category: optionalText('Categoría (tbl_categorias_evento).')
+        eventDate: { type: 'datetime', required: true, description: 'Fecha y hora del evento (YYYY-MM-DD HH:mm), posterior a la actual.' }
     },
 
     catalog: {
-        provinces: provincesCatalog,
+        ...territoryCatalogs,
         venues: {
             table: 'tbl_sedes_eventos',
             description: 'Sedes con su provincia y capacidad máxima.',
@@ -34,40 +35,31 @@ module.exports = {
                 { id: 'SED-07', name: 'Salón Marina Puntarenas', province: 'Puntarenas', maxCapacity: 200 },
                 { id: 'SED-08', name: 'Casa de la Cultura de Limón', province: 'Limón', maxCapacity: 250 }
             ]
-        },
-        eventCategories: {
-            table: 'tbl_categorias_evento',
-            description: 'Categorías de evento.',
-            data: [
-                { id: 'CEV-01', name: 'Congreso' },
-                { id: 'CEV-02', name: 'Conferencia' },
-                { id: 'CEV-03', name: 'Concierto' },
-                { id: 'CEV-04', name: 'Feria' },
-                { id: 'CEV-05', name: 'Taller' },
-                { id: 'CEV-06', name: 'Deportivo' }
-            ]
         }
     },
 
     filters: {
         eventDate: { field: 'eventDate', op: 'date', description: 'Día del evento (YYYY-MM-DD).' },
         location: { field: 'location', op: 'eq', description: 'Sede.' },
-        province: { field: 'province', op: 'eq', description: 'Provincia.' }
+        province: { field: 'province', op: 'eq', description: 'Provincia.' },
+        canton: { field: 'canton', op: 'eq', description: 'Cantón.' },
+        district: { field: 'district', op: 'eq', description: 'Distrito.' }
     },
 
     sort: [['eventDate', 'asc']],
 
     businessRules: [
         RULE.province,
+        RULE.canton,
+        RULE.district,
         ['location debe existir en tbl_sedes_eventos.', 'VENUE_NOT_FOUND'],
         ['La sede debe estar en la provincia seleccionada.', 'VENUE_PROVINCE_MISMATCH'],
         ['capacity no puede superar la capacidad máxima de la sede.', 'CAPACITY_EXCEEDED'],
-        ['eventDate debe ser posterior a la actual (se valida al crear o al cambiarla).', 'EVENT_DATE_NOT_FUTURE'],
-        ['category, si se envía, debe existir en tbl_categorias_evento.', 'EVENT_CATEGORY_NOT_FOUND']
+        ['eventDate debe ser posterior a la actual (se valida al crear o al cambiarla).', 'EVENT_DATE_NOT_FUTURE']
     ],
 
     rules(e, ctx) {
-        resolveLocation(e, ctx);
+        resolveLocation(e, ctx, { canton: true, district: true });
 
         const venue = ctx.lookup('venues', e.location, {
             code: 'VENUE_NOT_FOUND', message: `La sede '${e.location}' no existe.`
@@ -83,11 +75,6 @@ module.exports = {
         if (ctx.changed('eventDate') && e.eventDate <= ctx.now) {
             ctx.fail('EVENT_DATE_NOT_FUTURE', 'La fecha del evento debe ser posterior a la actual.');
         }
-        if (e.category !== null) {
-            e.category = ctx.lookup('eventCategories', e.category, {
-                code: 'EVENT_CATEGORY_NOT_FOUND', message: `La categoría '${e.category}' no existe.`
-            }).name;
-        }
     },
 
     example: {
@@ -95,8 +82,9 @@ module.exports = {
         eventName: 'Congreso de IA',
         location: 'Auditorio Principal',
         province: 'San José',
+        canton: 'San José Central',
+        district: 'Carmen',
         capacity: 250,
-        eventDate: '2025-06-20 09:00',
-        category: 'Congreso'
+        eventDate: '2025-06-20 09:00'
     }
 };

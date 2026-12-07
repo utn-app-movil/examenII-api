@@ -3,6 +3,8 @@
     "id": "RNT-109",
     "tenantName": "Sofía Rojas",
     "province": "San José",
+    "canton": "San José Central",
+    "district": "Merced",
     "propertyCode": "DEP-202",
     "monthlyRent": 350000,
     "deposit": 175000,

@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const modules = require('../src/modules');
+const { errorBody } = require('../src/utils/httpErrors');
 const samples = require('../tests/fixtures/moduleSamples');
 const { PRE_REQUEST, toRawBody } = require('../tests/helpers/sampleVars');
 
@@ -52,6 +53,7 @@ function expectResponse(status, code, extra = []) {
         `pm.test('HTTP ${status}', () => pm.response.to.have.status(${status}));`,
         'const body = pm.response.json();',
         `pm.test('responseCode ${code}', () => pm.expect(body.responseCode).to.eql('${code}'));`,
+        ...(status >= 400 ? ["pm.test('message no vacío', () => pm.expect(body.message.trim().length).to.be.above(0));"] : []),
         ...extra
     ];
 }
@@ -69,19 +71,37 @@ function authFolder() {
             request('Login', 'POST', '/api/auth/login', {
                 noAuth: true,
                 body: { username: 'estudiante@utn.ac.cr', password: 'Password123!' },
-                description: 'Devuelve token, usuario y catálogos globales (tipos de cambio y provincias). Guarda el token en {{token}}.',
+                description: 'Devuelve token, usuario y catálogos globales: tipos de cambio (tbl_tasas_cambio) y la jerarquía provincias -> cantones -> distritos (tbl_provincias, tbl_cantones, tbl_distritos). Guarda el token en {{token}}.',
                 tests: expectResponse(200, 'LOGIN_SUCCESS', [
                     "pm.test('token JWT', () => pm.expect(body.data.token).to.match(/^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/));",
                     "pm.test('usuario', () => pm.expect(body.data.user).to.eql({ id: 'USR-001', name: 'Juan Pérez', email: 'estudiante@utn.ac.cr', role: 'ADMIN' }));",
-                    "pm.test('catálogo de monedas', () => pm.expect(body.data.catalogs.currencies.map(c => c.code)).to.include('USD'));",
-                    "pm.test('catálogo de provincias', () => pm.expect(body.data.catalogs.provinces.length).to.eql(7));",
+                    "pm.test('tipos de cambio con nombre', () => pm.expect(body.data.catalogs.currencies[1]).to.eql({ code: 'USD', name: 'Dólar Estadounidense', rate: 515.5 }));",
+                    "pm.test('7 provincias con cantones y distritos', () => pm.expect(body.data.catalogs.provinces.length).to.eql(7));",
+                    "pm.test('San José Central / Carmen', () => pm.expect(body.data.catalogs.provinces[0].cantons[0].districts[0]).to.eql({ id: '10101', name: 'Carmen' }));",
                     "pm.collectionVariables.set('token', body.data.token);"
                 ])
             }),
             request('Login - contraseña incorrecta', 'POST', '/api/auth/login', {
                 noAuth: true,
                 body: { username: 'estudiante@utn.ac.cr', password: 'incorrecta' },
-                tests: expectResponse(401, 'INVALID_CREDENTIALS')
+                tests: expectResponse(401, 'INVALID_CREDENTIALS', [
+                    "pm.test('mensaje genérico, sin datos', () => pm.expect(body).to.eql({ data: null, responseCode: 'INVALID_CREDENTIALS', message: 'Usuario o contraseña incorrectos.' }));"
+                ])
+            }),
+            request('Login - usuario inexistente', 'POST', '/api/auth/login', {
+                noAuth: true,
+                body: { username: 'nadie@utn.ac.cr', password: 'Password123!' },
+                description: 'Misma respuesta que con contraseña incorrecta: no revela si el usuario existe.',
+                tests: expectResponse(401, 'INVALID_CREDENTIALS', [
+                    "pm.test('mensaje genérico, sin datos', () => pm.expect(body).to.eql({ data: null, responseCode: 'INVALID_CREDENTIALS', message: 'Usuario o contraseña incorrectos.' }));"
+                ])
+            }),
+            request('Login - contraseña con mayúsculas distintas', 'POST', '/api/auth/login', {
+                noAuth: true,
+                body: { username: 'estudiante@utn.ac.cr', password: 'password123!' },
+                tests: expectResponse(401, 'INVALID_CREDENTIALS', [
+                    "pm.test('mensaje genérico, sin datos', () => pm.expect(body).to.eql({ data: null, responseCode: 'INVALID_CREDENTIALS', message: 'Usuario o contraseña incorrectos.' }));"
+                ])
             }),
             request('Login - campos requeridos', 'POST', '/api/auth/login', {
                 noAuth: true,
@@ -103,6 +123,49 @@ function authFolder() {
     };
 }
 
+function errorsFolder() {
+    const exact = code => [`pm.test('cuerpo completo', () => pm.expect(body).to.eql(${JSON.stringify(errorBody(code))}));`];
+    return {
+        name: '00. Errores generales',
+        description: 'Respuestas de error comunes a todos los endpoints: siempre { data, responseCode, message } con código y mensaje en español.',
+        item: [
+            request('JSON mal formado', 'POST', '/api/products', {
+                body: '{"name":',
+                tests: expectResponse(400, 'INVALID_JSON', exact('INVALID_JSON'))
+            }),
+            request('Charset no soportado', 'POST', '/api/products', {
+                body: '{}',
+                headers: [{ key: 'Content-Type', value: 'application/json; charset=klingon' }],
+                tests: expectResponse(415, 'UNSUPPORTED_MEDIA_TYPE', exact('UNSUPPORTED_MEDIA_TYPE'))
+            }),
+            request('Id con caracteres mal codificados', 'GET', '/api/products/%E0%A4%A', {
+                tests: expectResponse(400, 'INVALID_URL', exact('INVALID_URL'))
+            }),
+            request('Endpoint inexistente', 'GET', '/api/no-existe', {
+                tests: expectResponse(404, 'ENDPOINT_NOT_FOUND', exact('ENDPOINT_NOT_FOUND'))
+            }),
+            request('Método no soportado', 'DELETE', '/api/products', {
+                tests: expectResponse(404, 'ENDPOINT_NOT_FOUND', exact('ENDPOINT_NOT_FOUND'))
+            })
+        ]
+    };
+}
+
+function currencyFolder() {
+    return {
+        name: '00. Monedas',
+        description: 'Tipos de cambio oficiales (tbl_tasas_cambio).',
+        item: [
+            request('Tipos de cambio', 'GET', '/api/currencies/rates', {
+                tests: expectResponse(200, 'CURRENCY_RATES_FOUND', [
+                    "pm.test('CRC, USD, EUR', () => pm.expect(body.data.map(c => c.code)).to.eql(['CRC', 'USD', 'EUR']));",
+                    "pm.test('USD con nombre y tasa', () => pm.expect(body.data[1]).to.eql({ code: 'USD', name: 'Dólar Estadounidense', rate: 515.5 }));"
+                ])
+            })
+        ]
+    };
+}
+
 function territoryFolder() {
     return {
         name: '00. Territorio',
@@ -110,10 +173,10 @@ function territoryFolder() {
         item: [
             request('Jerarquía completa', 'GET', '/api/territory/hierarchy', {
                 tests: expectResponse(200, 'TERRITORY_FOUND', [
-                    "pm.test('7 provincias', () => pm.expect(body.data.provinces.length).to.eql(7));",
-                    "pm.test('84 cantones', () => pm.expect(body.data.cantons.length).to.eql(84));",
-                    "pm.test('491 distritos', () => pm.expect(body.data.districts.length).to.eql(491));",
-                    "pm.test('cantón con provinceId', () => pm.expect(body.data.cantons[0]).to.eql({ id: '101', provinceId: '1', name: 'San José' }));"
+                    "pm.test('7 provincias', () => pm.expect(body.data.length).to.eql(7));",
+                    "pm.test('84 cantones', () => pm.expect(body.data.flatMap(p => p.cantons).length).to.eql(84));",
+                    "pm.test('491 distritos', () => pm.expect(body.data.flatMap(p => p.cantons).flatMap(c => c.districts).length).to.eql(491));",
+                    "pm.test('San José Central', () => pm.expect(body.data[0].cantons[0].name).to.eql('San José Central'));"
                 ])
             }),
             request('Provincias', 'GET', '/api/territory/provinces', {
@@ -128,7 +191,7 @@ function territoryFolder() {
             }),
             request('Distritos de Escazú', 'GET', '/api/territory/cantons/102/districts', {
                 tests: expectResponse(200, 'RECORDS_FOUND', [
-                    "pm.test('Escazú, San Antonio, San Rafael', () => pm.expect(body.data.map(d => d.name)).to.eql(['Escazú', 'San Antonio', 'San Rafael']));"
+                    "pm.test('Escazú Centro, San Antonio, San Rafael', () => pm.expect(body.data.map(d => d.name)).to.eql(['Escazú Centro', 'San Antonio', 'San Rafael']));"
                 ])
             }),
             request('Provincia inexistente', 'GET', '/api/territory/provinces/99/cantons', {
@@ -235,7 +298,7 @@ const collection = {
         ...modules.map(def => ({ key: `${camel(def.key)}Id`, value: '' }))
     ],
     event: [{ listen: 'prerequest', script: { type: 'text/javascript', exec: PRE_REQUEST } }],
-    item: [authFolder(), territoryFolder(), ...modules.map(moduleFolder)]
+    item: [authFolder(), errorsFolder(), currencyFolder(), territoryFolder(), ...modules.map(moduleFolder)]
 };
 
 const target = path.join(__dirname, '../postman_collection.json');

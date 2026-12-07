@@ -41,8 +41,25 @@ Variables de entorno (opcionales, se admite `.env`):
 { "username": "estudiante@utn.ac.cr", "password": "Password123!" }
 ```
 
-Respuesta (`data`): `token` (JWT HS256), `user` (`id`, `name`, `email`, `role`) y `catalogs`
-(`currencies` con `code`/`rate` y `provinces`) para las tablas `user_session` y `master_catalogs` de Room.
+Respuesta (`data`): `token` (JWT HS256), `user` (`id`, `name`, `email`, `role`) y `catalogs`, los catálogos
+globales que la app guarda en Room al iniciar sesión:
+
+| Campo | Tabla Room | Contenido |
+|-------|------------|-----------|
+| `token`, `user` | `user_session` | token, userId, name, email, role |
+| `catalogs.currencies` | `tbl_tasas_cambio` | `[{ code, name, rate }]`: CRC 1.0, USD 515.50, EUR 560.25 |
+| `catalogs.provinces` | `tbl_provincias`, `tbl_cantones`, `tbl_distritos` | Jerarquía completa `provincia -> cantons -> districts` |
+
+```json
+"catalogs": {
+  "currencies": [{ "code": "USD", "name": "Dólar Estadounidense", "rate": 515.5 }, ...],
+  "provinces": [
+    { "id": "1", "name": "San José", "cantons": [
+      { "id": "101", "name": "San José Central", "districts": [{ "id": "10101", "name": "Carmen" }, ...] }, ...
+    ] }, ...
+  ]
+}
+```
 
 Usuarios de prueba ([src/data/users.json](src/data/users.json), contraseñas con hash scrypt):
 
@@ -51,19 +68,37 @@ Usuarios de prueba ([src/data/users.json](src/data/users.json), contraseñas con
 | `estudiante@utn.ac.cr` | `Password123!` | ADMIN |
 | `profesor@utn.ac.cr` | `Password123!` | USER |
 
+Errores del login:
+
+| Caso | HTTP | Respuesta |
+|------|------|-----------|
+| Usuario inexistente o contraseña incorrecta | 401 | `{ "data": null, "responseCode": "INVALID_CREDENTIALS", "message": "Usuario o contraseña incorrectos." }` |
+| Falta `username` o `password` (o no es texto) | 400 | `VALIDATION_ERROR`, con `data = [{ field, message }]` |
+
+La respuesta 401 es idéntica, y tarda lo mismo, si el usuario no existe o si la contraseña es incorrecta: no revela
+qué usuarios están registrados. El usuario no distingue mayúsculas ni espacios alrededor; la contraseña sí.
+En Retrofit, el cuerpo del 401 se lee con `response.errorBody()`.
+
 Todas las demás rutas `/api/*` requieren `Authorization: Bearer <token>`
 (401 `UNAUTHORIZED`, `INVALID_TOKEN` o `TOKEN_EXPIRED`).
 
-## Catálogo territorial
+## Catálogos globales (sincronización periódica)
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| GET | `/api/territory/hierarchy` | `{ provinces, cantons, districts }`: 7 provincias, 84 cantones, 491 distritos en listas planas, listas para `tbl_provincias`, `tbl_cantones` (`provinceId`) y `tbl_distritos` (`cantonId`) |
+| GET | `/api/currencies/rates` | Tipos de cambio `[{ code, name, rate }]` para `tbl_tasas_cambio` (colones por unidad; CRC = 1) |
+| GET | `/api/territory/hierarchy` | Jerarquía completa (7 provincias, 84 cantones, 491 distritos), igual a `catalogs.provinces` del login. La app la aplana en `tbl_provincias`, `tbl_cantones` (`provinceId`) y `tbl_distritos` (`cantonId`) |
 | GET | `/api/territory/provinces` | Provincias |
 | GET | `/api/territory/provinces/{provinceId}/cantons` | Cantones de una provincia |
 | GET | `/api/territory/cantons/{cantonId}/districts` | Distritos de un cantón |
 
-Los ids siguen la numeración del INEC: provincia `1`, cantón `102`, distrito `10203`.
+Los ids siguen la numeración del INEC: provincia `1`, cantón `102`, distrito `10203`. Los nombres del cantón `101`
+(`San José Central`), del cantón `201` (`Alajuela Central`) y del distrito `10201` (`Escazú Centro`) siguen el ejemplo de la especificación.
+
+Los módulos con ubicación (**Cli, Eve, Rent, Ship, Wat**) reciben `province`, `canton` y `district` (los tres obligatorios,
+elegidos con los DropdownLists en cascada `spnProvince`, `spnCanton` y `spnDistrict`). Su `/catalog` incluye el territorio
+en listas planas (`provinces`, `cantons`, `districts`) y el servidor valida que el cantón pertenezca a la provincia
+(`CANTON_NOT_FOUND`) y el distrito al cantón (`DISTRICT_NOT_FOUND`).
 
 ## Módulos
 
@@ -82,11 +117,11 @@ Cada módulo expone los mismos endpoints:
 |---|----------|------|--------------------------|---------------------|
 | 1 | App | `/api/appointments` | tbl_especialidades, tbl_doctores | specialty, name, doctorName, date |
 | 2 | Bid | `/api/bids` | tbl_articulos, tbl_incremento_minimo | articleCode, awarded, name |
-| 3 | Cli | `/api/clients` | tbl_provincias, tbl_cantones, tbl_distritos, tbl_servicios | province, companyName, service |
+| 3 | Cli | `/api/clients` | tbl_provincias, tbl_cantones, tbl_distritos, tbl_servicios | province, canton, district, companyName, service |
 | 4 | Dash | `/api/dashboard` | tbl_tipos_aporte, tbl_ano_fiscal | month, year, name |
 | 5 | Ens | `/api/lab-tests` | tbl_tipos_ensayo, tbl_rangos_tolerancia | approved, testName, sampleCode |
-| 6 | Eve | `/api/events` | tbl_provincias, tbl_sedes_eventos, tbl_categorias_evento | eventDate, location, province |
-| 7 | Exch | `/api/exchanges` | tbl_monedas, tbl_tasas_cambio | originCurrency, targetCurrency |
+| 6 | Eve | `/api/events` | tbl_provincias, tbl_cantones, tbl_distritos, tbl_sedes_eventos | eventDate, location, province, canton, district |
+| 7 | Exch | `/api/exchanges` | tbl_tasas_cambio, tbl_monedas | originCurrency, targetCurrency |
 | 8 | Fli | `/api/flights` | tbl_aeropuertos, tbl_modelos_avion | origin, destination |
 | 9 | Inv | `/api/inventory` | tbl_categorias_prod, tbl_bodegas | category, lowStock, warehouse, productName |
 | 10 | Lib | `/api/books` | tbl_generos_literarios, tbl_politica_prestamo | genre, author, title |
@@ -94,21 +129,22 @@ Cada módulo expone los mismos endpoints:
 | 12 | Mark | `/api/campaigns` | tbl_canales_difusion, tbl_limites_presupuesto | channel, active, campaignName |
 | 13 | Med | `/api/prescriptions` | tbl_farmacos, tbl_vias_administracion | patientName, requiresPrescription, medication |
 | 14 | Notif | `/api/notifications` | tbl_prioridades, tbl_canales_envio | priority, read |
-| 15 | Pay | `/api/payroll` | tbl_puestos, tbl_porcentajes_ley | position, minSalary, maxSalary, employeeName |
+| 15 | Pay | `/api/payroll` | tbl_puestos, tbl_porcentajes_ley, tbl_tasas_cambio | position, minSalary, maxSalary, employeeName |
 | 16 | Payen | `/api/insurance-payments` | tbl_aseguradoras, tbl_coberturas_base | insurer, insuredName |
 | 17 | Pha | `/api/pharmacy-stock` | tbl_laboratorios, tbl_condiciones_almacen | drugName, expired, storageCondition |
-| 18 | Prod | `/api/products` | tbl_categorias_prod, tbl_tarifas_iva | category, minPrice, maxPrice, name |
+| 18 | Prod | `/api/products` | tbl_categorias_prod, tbl_tarifas_iva, tbl_tasas_cambio | category, minPrice, maxPrice, name |
 | 19 | Recru | `/api/recruitment` | tbl_vacantes, tbl_grados_academicos | position, minExpYears, status |
 | 20 | Recy | `/api/recycling` | tbl_materiales_reciclables, tbl_puntos_kg | materialType, centerName |
-| 21 | Rent | `/api/rentals` | tbl_provincias, tbl_propiedades, tbl_porcentaje_deposito | province, propertyCode, minRent, maxRent, tenantName |
-| 22 | Ship | `/api/shipments` | tbl_provincias, tbl_cantones, tbl_distritos, tbl_tarifas_envio | province, status, recipient |
-| 23 | Sin | `/api/sinpe-transactions` | tbl_bancos, tbl_limites_sinpe | phone, originPhone, date |
+| 21 | Rent | `/api/rentals` | tbl_provincias, tbl_cantones, tbl_distritos, tbl_propiedades | province, canton, district, propertyCode, minRent, maxRent, tenantName |
+| 22 | Ship | `/api/shipments` | tbl_provincias, tbl_cantones, tbl_distritos, tbl_tarifas_envio | province, canton, district, status, recipient |
+| 23 | Sin | `/api/sinpe-transactions` | tbl_bancos, tbl_limites_sinpe | phone, originPhone, bankName, date |
 | 24 | Train | `/api/trainings` | tbl_cursos, tbl_nota_minima | courseName, instructor, approved |
 | 25 | Vac | `/api/vaccinations` | tbl_catalogo_vacunas, tbl_intervalo_refuerzo | vaccineName, patientName |
 | 26 | Veh | `/api/vehicles` | tbl_marcas, tbl_combustibles | brand, fuelType |
-| 27 | Wat | `/api/water-readings` | tbl_provincias, tbl_sectores_medidor, tbl_tarifa_m3 | province, sector, meterNumber |
+| 27 | Wat | `/api/water-readings` | tbl_provincias, tbl_cantones, tbl_distritos, tbl_tarifa_m3 | province, canton, district, sector, meterNumber |
 
-Algunos catálogos incluyen tablas adicionales de apoyo (`tbl_estados_postulacion`, `tbl_estados_envio`).
+Las tablas de la especificación van primero, en su orden. Algunos catálogos agregan tablas de apoyo al final:
+`tbl_porcentaje_deposito` (Rent), `tbl_sectores_medidor` (Wat, para `spnSector`), `tbl_estados_envio` (Ship) y `tbl_estados_postulacion` (Recru).
 
 ### Convenciones
 
@@ -117,7 +153,37 @@ Algunos catálogos incluyen tablas adicionales de apoyo (`tbl_estados_postulacio
 - **Campos calculados** (por ejemplo `finalPrice`, `netSalary`, `approved`, `expirationDate`, `shippingCost`): los calcula el servidor con los catálogos; si la app los envía, se ignoran.
 - **Valores de catálogo**: se comparan sin distinguir mayúsculas ni tildes (`"pediatria"` = `"Pediatría"`) y se guardan con la ortografía oficial del catálogo.
 - **Reglas de fecha futura** (cita, evento, vencimiento): se validan al crear y al cambiar la fecha, de modo que un registro antiguo se puede editar sin cambiar su fecha.
-- **Errores**: `400 VALIDATION_ERROR` (en `data` va la lista `[{ field, message }]`), `400` / `409` con el código de cada regla de negocio, `404 RECORD_NOT_FOUND`, `400 INVALID_FILTER`, `400 INVALID_JSON`.
+- **Errores**: ver la sección siguiente.
+
+### Respuestas de error
+
+Toda respuesta con HTTP distinto de 200 / 201 usa el mismo sobre, con `responseCode` y `message` **nunca vacíos**
+y el mensaje en español, listo para mostrarlo al usuario (sin detalles técnicos):
+
+```json
+{ "data": null, "responseCode": "RECORD_NOT_FOUND", "message": "No se encontró el producto con id 'PRD-999'." }
+```
+
+| HTTP | responseCode | Cuándo | message |
+|------|--------------|--------|---------|
+| 400 | `VALIDATION_ERROR` | Campos requeridos, tipo o formato inválido; el cuerpo no es un objeto JSON. `data` = `[{ field, message }]` | `Datos inválidos: productCode (Campo requerido.); ...` |
+| 400 / 409 | Código de la regla (`CAPACITY_EXCEEDED`, `BARCODE_DUPLICATE`...) | Regla de negocio del módulo | Explica la regla con los valores de la solicitud |
+| 400 | `INVALID_FILTER` | Filtro de la lista con un valor del tipo incorrecto | `Filtro 'minPrice' inválido: se esperaba un número.` |
+| 400 | `INVALID_JSON` | El cuerpo no es JSON válido | El cuerpo de la solicitud no es un JSON válido. |
+| 400 | `INVALID_BODY` | El cuerpo no se pudo leer (p. ej. gzip dañado) | No se pudo leer el cuerpo de la solicitud. |
+| 400 | `INVALID_URL` | La URL tiene un `%` mal codificado | La URL contiene caracteres mal codificados. |
+| 401 | `UNAUTHORIZED` / `INVALID_TOKEN` / `TOKEN_EXPIRED` | Falta el token, no es válido o venció | (ver Swagger) |
+| 401 | `INVALID_CREDENTIALS` | Login con usuario o contraseña incorrectos | Usuario o contraseña incorrectos. |
+| 404 | `RECORD_NOT_FOUND` | Id inexistente (GET, PUT, DELETE) | Nombra el registro y el id |
+| 404 | `PROVINCE_NOT_FOUND` / `CANTON_NOT_FOUND` | Id territorial inexistente | Nombra el id |
+| 404 | `ENDPOINT_NOT_FOUND` | Ruta o método inexistente | Endpoint no encontrado. |
+| 413 | `PAYLOAD_TOO_LARGE` | Cuerpo de más de 100 KB | El cuerpo de la solicitud supera el tamaño máximo permitido (100 KB). |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Charset o `Content-Encoding` no soportado | El cuerpo debe enviarse como JSON en UTF-8 (Content-Type: application/json). |
+| 500 | `INTERNAL_ERROR` | Error inesperado (se registra en el log del servidor) | Error interno del servidor. |
+
+Los códigos y mensajes generales están en [src/utils/httpErrors.js](src/utils/httpErrors.js). En Swagger, cada operación
+muestra un ejemplo por cada código de error posible (incluida cada regla de negocio del módulo).
+En Retrofit, el cuerpo de un error se lee con `response.errorBody()`.
 
 ### Reglas de negocio y cálculos
 
@@ -138,7 +204,7 @@ La tabla completa por módulo (regla y código de error) está en la descripció
 | Recy | `pointsEarned = weightKg * puntos por kg` |
 | Rent | `totalDays = endDate - startDate`; `deposit >= 50 % de monthlyRent` |
 | Ship | `shippingCost = baseRate + weightKg * extraKgRate` de la provincia |
-| Sin | `sinpeDateTime` = ahora; límite diario **acumulado** por teléfono de origen (100 000) |
+| Sin | `sinpeDateTime` = ahora; límite diario **acumulado** por teléfono de origen (100 000); `bankName` se acepta por nombre o código y se guarda el nombre |
 | Train | `approved = grade >= 70` (tbl_nota_minima) |
 | Vac | `totalDoses` del catálogo; `nextDoseDate = hoy + meses de refuerzo` |
 | Wat | `consumptionM3 = currentReading - previousReading`; `estimatedCost = consumptionM3 * tarifa m³` de la provincia |
@@ -162,9 +228,9 @@ Con los catálogos incluidos, los JSON de ejemplo de la especificación dan exac
 src/
   app.js, server.js
   config/          env.js (JWT / auth), swagger.js
-  data/            territory.js, shared.js (monedas, categorías), users.json
+  data/            territory.js, shared.js (monedas, tipos de cambio, categorías), users.json
   modules/         un archivo por módulo: campos, catálogos, filtros, reglas, cálculos, ejemplo
-  services/        crudService (genérico), catalogService, authService, territoryService, validation/fieldValidator
+  services/        crudService (genérico), catalogService, authService, currencyService, territoryService, validation/fieldValidator
   repositories/    crudRepository (data/<modulo>.json + ids)
   controllers/, routes/, middleware/ (auth, errores, 404)
   docs/openapi.js  genera el documento OpenAPI a partir de los módulos
@@ -180,6 +246,8 @@ Después de cambiar un módulo ejecute `npm run generate` para regenerar `docs/s
 Importe [postman_collection.json](postman_collection.json) y ajuste la variable `baseUrl` (por defecto `http://localhost:3000`).
 
 - **00. Autenticación**: ejecútela primero. El login guarda `{{token}}`, que se envía como Bearer en toda la colección. Incluye credenciales incorrectas, campos requeridos y llamadas sin token o con un token inválido.
+- **00. Errores generales**: JSON mal formado, charset no soportado, URL mal codificada, endpoint inexistente.
+- **00. Monedas**: tipos de cambio (`/api/currencies/rates`).
 - **00. Territorio**: jerarquía y spinners en cascada.
 - **01 a 27**: una carpeta por módulo, para el Collection Runner: catálogo, crear, listar, filtrar, obtener, actualizar, cuerpo vacío, **una petición por cada regla de negocio**, eliminar y comprobar el 404. Cada carpeta crea su propio registro y lo elimina al final.
 
@@ -196,12 +264,13 @@ npm run test:integration
 | Carpeta | Qué cubre |
 |---------|-----------|
 | `tests/unit/utils` | Fechas (meses, años bisiestos, días), texto, redondeo, JWT, contraseñas |
-| `tests/unit/services` | Validador de campos, CrudService genérico (CRUD, filtros, orden, unicidad, ids), login, territorio |
+| `tests/unit/services` | Validador de campos, CrudService genérico (CRUD, filtros, orden, unicidad, ids), login, tipos de cambio, territorio |
 | `tests/unit/modules` | Los 27 módulos: tablas de Room de la especificación, el ejemplo de la especificación reproduce sus cálculos, códigos documentados, y reglas y cálculos con casos límite |
 | `tests/unit/repositories`, `tests/unit/middleware` | Archivos JSON (transacciones, rollback, concurrencia, secuencias); auth, errores y 404 |
 | `tests/integration/auth.api.test.js` | Login y protección con token |
-| `tests/integration/territory.api.test.js` | Endpoints territoriales |
+| `tests/integration/territory.api.test.js` | Tipos de cambio, jerarquía territorial (igual a la del login) y territorio en los catálogos de los módulos con ubicación |
 | `tests/integration/modules.api.test.js` | Los 27 módulos por HTTP: catálogo, ciclo CRUD completo, persistencia en JSON, filtros y cada regla de negocio |
+| `tests/integration/errors.api.test.js` | Todas las respuestas de error (400, 401, 404, 409, 413, 415, 500) por HTTP: `responseCode` y `message` no vacíos, sin texto técnico, y documentados en Swagger para ese endpoint |
 | `tests/integration/openapi.spec.test.js` | Contrato Swagger: `docs/swagger.yaml` al día, `$ref`, rutas documentadas = implementadas, códigos, ejemplos y respuestas reales contra los esquemas |
 | `tests/integration/postman.collection.test.js` | Ejecuta toda la colección de Postman contra la app y verifica sus aserciones |
 

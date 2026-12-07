@@ -13,10 +13,10 @@ module.exports = {
     fields: {
         barcode: { type: 'string', required: true, pattern: /^\d{8,14}$/, patternMessage: 'El código de barras debe tener entre 8 y 14 dígitos.', description: 'Código de barras, único.' },
         productName: text('Nombre del producto.'),
+        category: text('Categoría (DropdownList, tbl_categorias_prod).'),
         currentStock: { type: 'integer', required: true, min: 0, description: 'Existencia actual.' },
         minStock: { type: 'integer', required: true, min: 0, description: 'Existencia mínima.' },
-        category: optionalText('Categoría (tbl_categorias_prod).'),
-        warehouse: optionalText('Bodega (tbl_bodegas).'),
+        warehouse: optionalText('Bodega (DropdownList, tbl_bodegas).'),
         lowStockAlert: { type: 'boolean', computed: true, description: 'Alerta de reabastecimiento: currentStock <= minStock.' }
     },
 
@@ -53,17 +53,15 @@ module.exports = {
 
     businessRules: [
         ['barcode es obligatorio (8 a 14 dígitos) y único.', 'BARCODE_DUPLICATE', 409],
-        ['category, si se envía, debe existir en tbl_categorias_prod.', 'CATEGORY_NOT_FOUND'],
+        ['category es requerida y debe existir en tbl_categorias_prod.', 'CATEGORY_NOT_FOUND'],
         ['warehouse, si se envía, debe existir en tbl_bodegas.', 'WAREHOUSE_NOT_FOUND'],
         ['lowStockAlert = currentStock <= minStock (calculado).', null]
     ],
 
     rules(e, ctx) {
-        if (e.category !== null) {
-            e.category = ctx.lookup('productCategories', e.category, {
-                code: 'CATEGORY_NOT_FOUND', message: `La categoría '${e.category}' no existe.`
-            }).name;
-        }
+        e.category = ctx.lookup('productCategories', e.category, {
+            code: 'CATEGORY_NOT_FOUND', message: `La categoría '${e.category}' no existe.`
+        }).name;
         if (e.warehouse !== null) {
             e.warehouse = ctx.lookup('warehouses', e.warehouse, {
                 code: 'WAREHOUSE_NOT_FOUND', message: `La bodega '${e.warehouse}' no existe.`
@@ -79,9 +77,9 @@ module.exports = {
         id: 'INV-042',
         barcode: '7441001234567',
         productName: 'Monitor LED 24',
+        category: 'Electrónica',
         currentStock: 5,
         minStock: 10,
-        category: 'Electrónica',
         warehouse: 'Bodega Central San José',
         lowStockAlert: true
     }

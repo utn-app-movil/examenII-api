@@ -3,6 +3,8 @@
     "id": "WAT-882",
     "meterNumber": "MED-00948",
     "province": "Alajuela",
+    "canton": "Alajuela Central",
+    "district": "Alajuela",
     "sector": "Sector Norte - Alajuela",
     "previousReading": 1250,
     "currentReading": 1285,

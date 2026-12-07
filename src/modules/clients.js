@@ -35,6 +35,8 @@ module.exports = {
 
     filters: {
         province: { field: 'province', op: 'eq', description: 'Provincia.' },
+        canton: { field: 'canton', op: 'eq', description: 'Cantón.' },
+        district: { field: 'district', op: 'eq', description: 'Distrito.' },
         companyName: { field: 'companyName', op: 'contains', description: 'Nombre de la empresa (contiene).' },
         service: {
             op: 'custom', type: 'string', description: 'Clientes que contrataron este servicio.',
