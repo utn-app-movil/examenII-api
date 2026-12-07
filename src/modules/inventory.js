@@ -1,86 +1,76 @@
-const { text, optionalText } = require('./helpers');
-const { productCategories } = require('../data/shared');
+const { text, personFields, personFilters } = require('./helpers');
 
 module.exports = {
     key: 'inventory',
     path: 'inventory',
     activity: 'Inv',
-    title: 'Control de inventario',
-    schemaName: 'InventoryItem',
-    idPrefix: 'INV',
-    label: { singular: 'producto de inventario', plural: 'productos de inventario', gender: 'm' },
+    title: 'Control de inventario bodega',
+    schemaName: 'InventoryEntry',
+    label: { singular: 'ingreso de inventario', plural: 'ingresos de inventario', gender: 'm' },
 
     fields: {
-        barcode: { type: 'string', required: true, pattern: /^\d{8,14}$/, patternMessage: 'El código de barras debe tener entre 8 y 14 dígitos.', description: 'Código de barras, único.' },
-        productName: text('Nombre del producto.'),
-        category: text('Categoría (DropdownList, tbl_categorias_prod).'),
-        currentStock: { type: 'integer', required: true, min: 0, description: 'Existencia actual.' },
-        minStock: { type: 'integer', required: true, min: 0, description: 'Existencia mínima.' },
-        warehouse: optionalText('Bodega (DropdownList, tbl_bodegas).'),
-        lowStockAlert: { type: 'boolean', computed: true, description: 'Alerta de reabastecimiento: currentStock <= minStock.' }
+        ...personFields('del encargado de bodega'),
+        productCode: text('Código único del producto (txtProductCode).', { upper: true, maxLength: 30 }),
+        productName: text('Nombre del producto (txtProductName).'),
+        quantity: { type: 'integer', required: true, gt: 0, description: 'Cantidad ingresada (txtQuantity), > 0.' },
+        supplier: text('Proveedor (spnSupplier, tbl_proveedores).'),
+        unitCost: { type: 'number', required: true, gt: 0, description: 'Costo unitario (txtUnitCost), > 0.' },
+        dateTime: { type: 'datetime', required: true, description: 'Fecha y hora de ingreso (txtDateTime, YYYY-MM-DD HH:mm), menor o igual a la actual.' }
     },
 
     catalog: {
-        productCategories: {
-            table: 'tbl_categorias_prod',
-            description: 'Categorías de producto.',
-            data: productCategories
-        },
-        warehouses: {
-            table: 'tbl_bodegas',
-            description: 'Bodegas.',
+        suppliers: {
+            table: 'tbl_proveedores',
+            description: 'Proveedores (spnSupplier).',
             data: [
-                { id: 'BOD-01', name: 'Bodega Central San José', location: 'San José' },
-                { id: 'BOD-02', name: 'Bodega Alajuela', location: 'Alajuela' },
-                { id: 'BOD-03', name: 'Bodega Cartago', location: 'Cartago' },
-                { id: 'BOD-04', name: 'Bodega Liberia', location: 'Guanacaste' }
+                { id: 'PRV-01', name: 'Logitech CR' },
+                { id: 'PRV-02', name: 'Distribuidora Intelec' },
+                { id: 'PRV-03', name: 'Importadora Monge' },
+                { id: 'PRV-04', name: 'Office Depot CR' },
+                { id: 'PRV-05', name: 'Grupo Cosmos' }
             ]
         }
     },
 
     filters: {
-        category: { field: 'category', op: 'eq', description: 'Categoría.' },
-        lowStock: { field: 'lowStockAlert', op: 'bool', description: 'Solo productos con alerta de stock bajo (true) o sin ella (false).' },
-        warehouse: { field: 'warehouse', op: 'eq', description: 'Bodega.' },
-        productName: { field: 'productName', op: 'contains', description: 'Nombre (contiene).' }
+        ...personFilters(),
+        productCode: { field: 'productCode', op: 'eq', description: 'Código del producto.' },
+        productName: { field: 'productName', op: 'contains', description: 'Producto (contiene).' },
+        supplier: { field: 'supplier', op: 'eq', description: 'Proveedor.' },
+        date: { field: 'dateTime', op: 'date', description: 'Día del ingreso (YYYY-MM-DD).' }
     },
 
-    sort: [['productName', 'asc']],
-
-    unique: [
-        { fields: ['barcode'], code: 'BARCODE_DUPLICATE', message: 'Ya existe un producto con ese código de barras.' }
-    ],
+    sort: [['dateTime', 'desc']],
 
     businessRules: [
-        ['barcode es obligatorio (8 a 14 dígitos) y único.', 'BARCODE_DUPLICATE', 409],
-        ['category es requerida y debe existir en tbl_categorias_prod.', 'CATEGORY_NOT_FOUND'],
-        ['warehouse, si se envía, debe existir en tbl_bodegas.', 'WAREHOUSE_NOT_FOUND'],
-        ['lowStockAlert = currentStock <= minStock (calculado).', null]
+        ['quantity > 0 y unitCost > 0.', 'VALIDATION_ERROR'],
+        ['supplier debe existir en tbl_proveedores.', 'SUPPLIER_NOT_FOUND'],
+        ['dateTime no puede ser posterior a la actual (se valida al crear o al cambiarla).', 'ENTRY_DATE_IN_FUTURE']
     ],
 
     rules(e, ctx) {
-        e.category = ctx.lookup('productCategories', e.category, {
-            code: 'CATEGORY_NOT_FOUND', message: `La categoría '${e.category}' no existe.`
+        e.supplier = ctx.lookup('suppliers', e.supplier, {
+            code: 'SUPPLIER_NOT_FOUND', message: `El proveedor '${e.supplier}' no existe.`
         }).name;
-        if (e.warehouse !== null) {
-            e.warehouse = ctx.lookup('warehouses', e.warehouse, {
-                code: 'WAREHOUSE_NOT_FOUND', message: `La bodega '${e.warehouse}' no existe.`
-            }).name;
+
+        if (ctx.changed('dateTime') && e.dateTime > ctx.now) {
+            ctx.fail('ENTRY_DATE_IN_FUTURE', 'La fecha de ingreso no puede ser posterior a la actual.');
         }
     },
 
-    compute(e) {
-        e.lowStockAlert = e.currentStock <= e.minStock;
-    },
-
     example: {
-        id: 'INV-042',
-        barcode: '7441001234567',
-        productName: 'Monitor LED 24',
-        category: 'Electrónica',
-        currentStock: 5,
-        minStock: 10,
-        warehouse: 'Bodega Central San José',
-        lowStockAlert: true
+        id: '909990111',
+        name: 'Lucía',
+        firstName: 'Mora',
+        lastName: 'Salazar',
+        phone: '85554433',
+        email: 'lucia@gmail.com',
+        address: 'Cartago, La Unión',
+        productCode: 'PROD-102',
+        productName: 'Teclado Mecánico RGB',
+        quantity: 50,
+        supplier: 'Logitech CR',
+        unitCost: 25000.00,
+        dateTime: '2025-03-29 09:00'
     }
 };

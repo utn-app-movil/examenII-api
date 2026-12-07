@@ -27,6 +27,11 @@ function nowDateTime(date = new Date()) {
     return `${today(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** Current date and time as YYYY-MM-DD HH:mm:ss (audit fields createdAt / updatedAt). */
+function timestamp(date = new Date()) {
+    return `${nowDateTime(date)}:${pad(date.getSeconds())}`;
+}
+
 /** Current year as a number. */
 function currentYear(date = new Date()) {
     return date.getFullYear();
@@ -90,6 +95,7 @@ module.exports = {
     today,
     now,
     nowDateTime,
+    timestamp,
     currentYear,
     isValidDate,
     isValidDateTime,

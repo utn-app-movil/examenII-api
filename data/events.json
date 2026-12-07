@@ -1,12 +1,20 @@
 [
   {
-    "id": "EVE-10",
-    "eventName": "Congreso de IA",
-    "location": "Auditorio Principal",
-    "province": "San José",
-    "canton": "San José Central",
-    "district": "Carmen",
-    "capacity": 250,
-    "eventDate": "2025-06-20 09:00"
+    "id": "606660777",
+    "name": "Andrea",
+    "firstName": "Castro",
+    "lastName": "Solís",
+    "phone": "81112233",
+    "email": "andrea@gmail.com",
+    "address": "San José, Montes de Oca",
+    "institution": "UTN",
+    "venue": "Auditorio Principal",
+    "seatNum": "A-12",
+    "eventType": "Congreso Académico",
+    "dateTime": "2025-06-20 20:00",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

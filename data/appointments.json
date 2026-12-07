@@ -1,9 +1,18 @@
 [
   {
-    "id": "APP-001",
-    "name": "Carlos Ruiz",
+    "id": "101110222",
+    "name": "Carlos",
+    "firstName": "Ruiz",
+    "lastName": "Mora",
+    "phone": "88881122",
+    "email": "carlos@gmail.com",
+    "address": "San José, Central",
     "doctorName": "Dra. Ana López",
     "specialty": "Pediatría",
-    "appointmentDateTime": "2025-04-15 10:30"
+    "appointmentDateTime": "2025-04-15 10:30",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

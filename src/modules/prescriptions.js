@@ -1,5 +1,5 @@
-const { text, optionalText } = require('./helpers');
-const { round2 } = require('../utils/numberUtils');
+const { personFields, personFilters } = require('./helpers');
+const { sameText } = require('../utils/textUtils');
 
 module.exports = {
     key: 'prescriptions',
@@ -7,89 +7,72 @@ module.exports = {
     activity: 'Med',
     title: 'Medicamentos y prescripciones',
     schemaName: 'Prescription',
-    idPrefix: 'MED',
-    label: { singular: 'receta', plural: 'recetas', gender: 'f' },
+    label: { singular: 'prescripción', plural: 'prescripciones', gender: 'f' },
 
     fields: {
-        patientName: text('Nombre del paciente.'),
-        medication: text('Fármaco (tbl_farmacos).'),
-        intervalHours: { type: 'number', required: true, gt: 0, description: 'Horas entre tomas (> 0).' },
-        administrationRoute: optionalText('Vía de administración (tbl_vias_administracion). Si se omite se usa la vía por defecto del fármaco.'),
-        requiresPrescription: { type: 'boolean', required: false, description: 'Requiere receta. Si se omite se toma del fármaco.' },
-        dosesPerDay: { type: 'number', computed: true, description: 'Tomas diarias = 24 / intervalHours (2 decimales).' }
+        ...personFields('del paciente'),
+        medications: { type: 'array', required: true, minItems: 1, description: 'Medicamentos prescritos (tbl_farmacos); uno o varios, p. ej. ["Amoxicilina 500mg", "Ibuprofeno 400mg"].' },
+        bloodPressure: { type: 'string', required: true, pattern: /^\d{2,3}\/\d{2,3}$/, patternMessage: 'Formato sistólica/diastólica, p. ej. 120/80.', description: 'Presión arterial (txtBP), p. ej. 120/80; la sistólica debe ser mayor que la diastólica.' },
+        weight: { type: 'number', required: true, gt: 0, max: 500, description: 'Peso en kg (txtWeight).' },
+        height: { type: 'number', required: true, gt: 0, max: 3, description: 'Estatura en metros (txtHeight).' },
+        oxygen: { type: 'number', required: true, min: 0, max: 100, description: 'Porcentaje de oxigenación, 0-100 (txtOxygen).' },
+        dateTime: { type: 'datetime', required: true, description: 'Fecha y hora de la consulta (txtDateTime, YYYY-MM-DD HH:mm).' }
     },
 
     catalog: {
         drugs: {
             table: 'tbl_farmacos',
-            description: 'Fármacos con su vía por defecto y si requieren receta.',
+            description: 'Medicamentos que se pueden prescribir.',
             data: [
-                { id: 'FAR-01', name: 'Amoxicilina 500mg', defaultRoute: 'Oral', requiresPrescription: true },
-                { id: 'FAR-02', name: 'Acetaminofén 500mg', defaultRoute: 'Oral', requiresPrescription: false },
-                { id: 'FAR-03', name: 'Ibuprofeno 400mg', defaultRoute: 'Oral', requiresPrescription: false },
-                { id: 'FAR-04', name: 'Omeprazol 20mg', defaultRoute: 'Oral', requiresPrescription: false },
-                { id: 'FAR-05', name: 'Insulina NPH', defaultRoute: 'Subcutánea', requiresPrescription: true },
-                { id: 'FAR-06', name: 'Salbutamol inhalador', defaultRoute: 'Inhalatoria', requiresPrescription: true },
-                { id: 'FAR-07', name: 'Diclofenaco gel 1%', defaultRoute: 'Tópica', requiresPrescription: false },
-                { id: 'FAR-08', name: 'Ceftriaxona 1g', defaultRoute: 'Intramuscular', requiresPrescription: true }
-            ]
-        },
-        administrationRoutes: {
-            table: 'tbl_vias_administracion',
-            description: 'Vías de administración.',
-            data: [
-                { id: 'VIA-01', name: 'Oral' },
-                { id: 'VIA-02', name: 'Intravenosa' },
-                { id: 'VIA-03', name: 'Intramuscular' },
-                { id: 'VIA-04', name: 'Subcutánea' },
-                { id: 'VIA-05', name: 'Tópica' },
-                { id: 'VIA-06', name: 'Inhalatoria' },
-                { id: 'VIA-07', name: 'Sublingual' }
+                { id: 'FAR-01', name: 'Amoxicilina 500mg' },
+                { id: 'FAR-02', name: 'Ibuprofeno 400mg' },
+                { id: 'FAR-03', name: 'Omeprazol 20mg' },
+                { id: 'FAR-04', name: 'Acetaminofén 500mg' },
+                { id: 'FAR-05', name: 'Loratadina 10mg' },
+                { id: 'FAR-06', name: 'Metformina 850mg' },
+                { id: 'FAR-07', name: 'Losartán 50mg' }
             ]
         }
     },
 
     filters: {
-        patientName: { field: 'patientName', op: 'contains', description: 'Paciente (contiene).' },
-        requiresPrescription: { field: 'requiresPrescription', op: 'bool', description: 'Requiere receta.' },
-        medication: { field: 'medication', op: 'eq', description: 'Fármaco.' }
+        ...personFilters(),
+        medication: { op: 'custom', type: 'string', description: 'Pacientes con el medicamento prescrito.', test: (e, value) => (e.medications || []).some(m => sameText(m, value)) },
+        date: { field: 'dateTime', op: 'date', description: 'Día de la consulta (YYYY-MM-DD).' }
     },
 
-    sort: [['patientName', 'asc']],
+    sort: [['dateTime', 'desc']],
 
     businessRules: [
-        ['intervalHours debe ser mayor a 0.', 'VALIDATION_ERROR'],
-        ['medication debe existir en tbl_farmacos.', 'DRUG_NOT_FOUND'],
-        ['administrationRoute, si se envía, debe existir en tbl_vias_administracion.', 'ROUTE_NOT_FOUND'],
-        ['dosesPerDay = 24 / intervalHours (calculado).', null]
+        ['Debe prescribir al menos un medicamento.', 'VALIDATION_ERROR'],
+        ['Cada medicamento debe existir en tbl_farmacos.', 'DRUG_NOT_FOUND'],
+        ['En bloodPressure la presión sistólica debe ser mayor que la diastólica.', 'INVALID_BLOOD_PRESSURE']
     ],
 
     rules(e, ctx) {
-        e.medication = ctx.lookup('drugs', e.medication, {
-            code: 'DRUG_NOT_FOUND', message: `El fármaco '${e.medication}' no existe.`
-        }).name;
+        e.medications = e.medications.map(name => ctx.lookup('drugs', name, {
+            code: 'DRUG_NOT_FOUND', message: `El medicamento '${name}' no existe.`
+        }).name);
 
-        if (e.administrationRoute !== null) {
-            e.administrationRoute = ctx.lookup('administrationRoutes', e.administrationRoute, {
-                code: 'ROUTE_NOT_FOUND', message: `La vía de administración '${e.administrationRoute}' no existe.`
-            }).name;
+        const [systolic, diastolic] = e.bloodPressure.split('/').map(Number);
+        if (systolic <= diastolic) {
+            ctx.fail('INVALID_BLOOD_PRESSURE', 'La presión sistólica debe ser mayor que la diastólica.');
         }
     },
 
-    compute(e, ctx) {
-        const drug = ctx.catalog.drugs.find(d => d.name === e.medication);
-        e.administrationRoute = e.administrationRoute ?? drug.defaultRoute;
-        e.requiresPrescription = e.requiresPrescription ?? drug.requiresPrescription;
-        e.dosesPerDay = round2(24 / e.intervalHours);
-    },
-
     example: {
-        id: 'MED-555',
-        patientName: 'Roberto Solís',
-        medication: 'Amoxicilina 500mg',
-        intervalHours: 8,
-        administrationRoute: 'Oral',
-        requiresPrescription: true,
-        dosesPerDay: 3
+        id: '332220111',
+        name: 'Roberto',
+        firstName: 'Solís',
+        lastName: 'Cordero',
+        phone: '83334455',
+        email: 'roberto@gmail.com',
+        address: 'Heredia, San Francisco',
+        medications: ['Amoxicilina 500mg', 'Ibuprofeno 400mg'],
+        bloodPressure: '120/80',
+        weight: 70.5,
+        height: 1.75,
+        oxygen: 98.0,
+        dateTime: '2025-03-29 10:00'
     }
 };

@@ -1,4 +1,4 @@
-const { text, optionalText } = require('./helpers');
+const { text, personFields, personFilters } = require('./helpers');
 
 module.exports = {
     key: 'notifications',
@@ -6,78 +6,59 @@ module.exports = {
     activity: 'Notif',
     title: 'Notificaciones del sistema',
     schemaName: 'Notification',
-    idPrefix: 'NTF',
     label: { singular: 'notificación', plural: 'notificaciones', gender: 'f' },
 
     fields: {
-        title: text('Título.'),
-        message: text('Descripción (mínimo 10 caracteres).', { minLength: 10, maxLength: 1000 }),
-        priority: text('Prioridad (tbl_prioridades): Baja, Media, Alta o Crítica.'),
-        read: { type: 'boolean', default: false, description: 'Leída.' },
-        channel: optionalText('Canal de envío (tbl_canales_envio).'),
-        createdAt: { type: 'datetime', computed: true, description: 'Fecha y hora de creación (YYYY-MM-DD HH:mm), asignada por el servidor.' }
+        ...personFields('del emisor'),
+        title: text('Título (txtTitle).', { maxLength: 100 }),
+        message: text('Contenido del mensaje (txtMessage), 10 a 500 caracteres.', { minLength: 10, maxLength: 500 }),
+        priority: text('Prioridad (spnPriority, tbl_prioridades).'),
+        read: { type: 'boolean', default: false, description: 'Leída (chkRead).' }
     },
 
     catalog: {
         priorities: {
             table: 'tbl_prioridades',
-            description: 'Prioridades; level indica la posición en el Spinner (1 = Baja).',
+            description: 'Niveles de prioridad (spnPriority).',
             data: [
-                { id: 1, name: 'Baja', level: 1 },
-                { id: 2, name: 'Media', level: 2 },
-                { id: 3, name: 'Alta', level: 3 },
-                { id: 4, name: 'Crítica', level: 4 }
-            ]
-        },
-        sendChannels: {
-            table: 'tbl_canales_envio',
-            description: 'Canales de envío.',
-            data: [
-                { id: 'CNL-01', name: 'Push' },
-                { id: 'CNL-02', name: 'Correo electrónico' },
-                { id: 'CNL-03', name: 'SMS' },
-                { id: 'CNL-04', name: 'In-App' }
+                { id: 1, name: 'Baja' },
+                { id: 2, name: 'Media' },
+                { id: 3, name: 'Alta' }
             ]
         }
     },
 
     filters: {
-        priority: { field: 'priority', op: 'eq', description: 'Prioridad (Baja, Media, Alta, Crítica).' },
-        read: { field: 'read', op: 'bool', description: 'Leída.' }
+        ...personFilters(),
+        priority: { field: 'priority', op: 'eq', description: 'Prioridad.' },
+        read: { field: 'read', op: 'bool', description: 'Leídas / no leídas.' },
+        title: { field: 'title', op: 'contains', description: 'Título (contiene).' }
     },
 
     sort: [['createdAt', 'desc']],
 
     businessRules: [
-        ['message (descripción) debe tener al menos 10 caracteres.', 'VALIDATION_ERROR'],
-        ['priority debe existir en tbl_prioridades.', 'PRIORITY_NOT_FOUND'],
-        ['channel, si se envía, debe existir en tbl_canales_envio.', 'SEND_CHANNEL_NOT_FOUND'],
-        ['createdAt lo asigna el servidor al crear y no cambia.', null]
+        ['message debe tener entre 10 y 500 caracteres.', 'VALIDATION_ERROR'],
+        ['priority debe existir en tbl_prioridades.', 'PRIORITY_NOT_FOUND']
     ],
 
     rules(e, ctx) {
         e.priority = ctx.lookup('priorities', e.priority, {
             code: 'PRIORITY_NOT_FOUND', message: `La prioridad '${e.priority}' no existe.`
         }).name;
-
-        if (e.channel !== null) {
-            e.channel = ctx.lookup('sendChannels', e.channel, {
-                code: 'SEND_CHANNEL_NOT_FOUND', message: `El canal de envío '${e.channel}' no existe.`
-            }).name;
-        }
-    },
-
-    compute(e, ctx) {
-        e.createdAt = ctx.previous?.createdAt ?? ctx.now;
     },
 
     example: {
-        id: 'NTF-012',
+        id: '443330222',
+        name: 'Admin',
+        firstName: 'Sistemas',
+        lastName: 'UTN',
+        phone: '24355000',
+        email: 'soporte@utn.ac.cr',
+        address: 'Alajuela, Villa Bonita',
         title: 'Mantenimiento Programado',
-        message: 'El servidor estará fuera de línea de 2am a 4am.',
+        message: 'El servidor estará fuera de línea de 2am a 4am para actualización.',
         priority: 'Alta',
-        read: false,
-        channel: 'Push',
-        createdAt: '2025-03-28 16:45'
+        read: false
     }
 };

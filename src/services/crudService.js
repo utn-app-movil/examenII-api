@@ -2,19 +2,24 @@
  * Generic CRUD service driven by a module definition (see src/modules).
  *
  * Create / update pipeline:
- *   1. validate field types and formats         -> 400 VALIDATION_ERROR
- *   2. module business rules  def.rules(e, ctx)  -> 400/409 <module code>
- *   3. unique constraints     def.unique         -> 409 <module code>
- *   4. computed fields        def.compute(e, ctx)
- * Server-controlled fields (id and `computed` fields) sent by the client are ignored.
+ *   1. validate field types and formats (and createdBy) -> 400 VALIDATION_ERROR
+ *   2. createdBy is the session user                    -> 400 CREATED_BY_MISMATCH
+ *   3. id (cédula) not used by another record           -> 409 RECORD_ALREADY_EXISTS
+ *   4. module business rules  def.rules(e, ctx)         -> 400/409 <module code>
+ *   5. unique constraints     def.unique                -> 409 <module code>
+ *   6. computed fields        def.compute(e, ctx)
+ * The id is the cédula sent by the app (txtId) on POST; on PUT the id of the URL
+ * is kept (an id in the body is ignored). `computed` fields sent are ignored.
  * PUT accepts a full or partial body: missing fields keep their current value.
+ * POST and PUT require `createdBy` (logged-in user, see ./audit.js).
  */
 const AppError = require('../utils/AppError');
 const dateUtils = require('../utils/dateUtils');
 const { sameText, containsText } = require('../utils/textUtils');
-const { createRepository, idNumber } = require('../repositories/crudRepository');
+const { createRepository } = require('../repositories/crudRepository');
 const { validateOrThrow } = require('./validation/fieldValidator');
-const { resolveCatalog } = require('./catalogService');
+const { CREATED_BY_FIELD, requestUser, createdStamp, updatedStamp, withAudit, filtersOf } = require('./audit');
+const { resolveCatalog, resolveRuleData } = require('./catalogService');
 
 const equalValues = (a, b) => {
     if (typeof a === 'string' && typeof b === 'string') return sameText(a, b);
@@ -85,7 +90,7 @@ function compareBy(sort) {
             else result = x < y ? -1 : 1;
             if (result !== 0) return order === 'desc' ? -result : result;
         }
-        return idNumber(a.id) - idNumber(b.id);
+        return String(a.id).localeCompare(String(b.id), 'es', { numeric: true });
     };
 }
 
@@ -111,13 +116,22 @@ class CrudService {
         );
     }
 
-    /** Adds read-time fields (e.g. "expired") without storing them. */
+    alreadyExists(id) {
+        const { label } = this.def;
+        return new AppError(
+            `Ya existe ${label.gender === 'f' ? 'una' : 'un'} ${label.singular} con id '${id}'.`,
+            'RECORD_ALREADY_EXISTS',
+            409
+        );
+    }
+
+    /** Adds read-time fields (e.g. "expired") without storing them; audit fields go last. */
     present(entity) {
-        return this.def.present ? this.def.present({ ...entity }) : entity;
+        return withAudit(this.def.present ? this.def.present({ ...entity }) : entity);
     }
 
     async list(query = {}) {
-        const active = Object.entries(this.def.filters || {})
+        const active = Object.entries(filtersOf(this.def))
             .filter(([name]) => query[name] !== undefined && String(query[name]).trim() !== '')
             .map(([name, filter]) => [filter, parseFilterValue(name, filter, query[name])]);
 
@@ -134,17 +148,21 @@ class CrudService {
         return this.present(record);
     }
 
-    async create(body) {
-        return this.repository.transaction(async (records, tx) => {
-            const entity = this.build(body, null, records);
-            const id = await this.repository.nextId(records, tx);
-            const stored = { id, ...entity };
+    /**
+     * @param {object} body  request body (with the cédula in `id` and the logged-in user in `createdBy`)
+     * @param {object} [user] token payload (req.user); body.createdBy must be its "sub"
+     */
+    async create(body, user) {
+        return this.repository.transaction(async records => {
+            const { entity, userId } = this.prepare(body, null, records, user);
+            const stored = { ...entity, ...createdStamp(userId) };
             records.push(stored);
             return this.present(stored);
         });
     }
 
-    async update(id, body) {
+    /** Partial update; records the user sent in `createdBy` (the token user) in updatedBy. */
+    async update(id, body, user) {
         return this.repository.transaction(async records => {
             const index = records.findIndex(record => record.id === String(id));
             if (index === -1) throw this.notFound(id);
@@ -154,8 +172,9 @@ class CrudService {
             }
 
             const previous = records[index];
-            const input = { ...this.inputOf(previous), ...body };
-            const stored = { id: previous.id, ...this.build(input, previous, records) };
+            const input = { ...this.inputOf(previous), ...body, id: previous.id };
+            const { entity, userId } = this.prepare(input, previous, records, user);
+            const stored = { ...entity, ...updatedStamp(previous, userId) };
 
             records[index] = stored;
             return this.present(stored);
@@ -183,7 +202,7 @@ class CrudService {
 
     /** Context given to def.rules / def.compute. */
     context(entity, previous, records) {
-        const catalog = this.catalog();
+        const catalog = resolveRuleData(this.def);
         const others = records.filter(record => !previous || record.id !== previous.id);
 
         const fail = (code, message, status = 400, data = null) => {
@@ -217,12 +236,32 @@ class CrudService {
     }
 
     /**
-     * Validates `input` and returns the entity to store (without id).
+     * POST / PUT: validates the fields and `createdBy` together (one 400 with
+     * every error), checks createdBy against the session and builds the entity.
+     * @returns {{ entity: object, userId: string }}
+     */
+    prepare(input, previous, records, user) {
+        const values = validateOrThrow({ ...this.def.fields, createdBy: CREATED_BY_FIELD }, input);
+        const userId = requestUser(values.createdBy, user);
+        return { entity: this.complete(values, previous, records), userId };
+    }
+
+    /**
+     * Validates `input` and returns the entity to store (createdBy is not needed here).
      * Pure: no I/O, so it can be unit tested directly.
      */
     build(input, previous, records = []) {
-        const entity = validateOrThrow(this.def.fields, input);
+        return this.complete(validateOrThrow(this.def.fields, input), previous, records);
+    }
+
+    /** Business rules, unique constraints and computed fields of validated values. */
+    complete(entity, previous, records = []) {
         const ctx = this.context(entity, previous, records);
+
+        // the id (cédula) is the primary key: checked before the business rules
+        if ('id' in this.def.fields && ctx.others.some(other => other.id === entity.id)) {
+            throw this.alreadyExists(entity.id);
+        }
 
         if (this.def.rules) {
             this.def.rules(entity, ctx);

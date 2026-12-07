@@ -1,23 +1,21 @@
-const { text, optionalText } = require('./helpers');
+const { text, personFields, personFilters } = require('./helpers');
 
-const STATUSES = ['Recibido', 'En revisión', 'Entrevistado', 'Contratado', 'Rechazado'];
+const STATUSES = ['Recibido', 'Entrevistado', 'Contratado', 'Rechazado'];
 
 module.exports = {
     key: 'recruitment',
     path: 'recruitment',
     activity: 'Recru',
     title: 'Reclutamiento y selección',
-    schemaName: 'Applicant',
-    idPrefix: 'REC',
-    label: { singular: 'postulante', plural: 'postulantes', gender: 'm' },
+    schemaName: 'JobApplication',
+    label: { singular: 'postulación', plural: 'postulaciones', gender: 'f' },
 
     fields: {
-        applicantName: text('Nombre del postulante.'),
-        email: { type: 'string', required: true, maxLength: 150, pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, patternMessage: 'El correo debe contener "@" y ".".', description: 'Correo electrónico.' },
-        position: text('Puesto vacante (tbl_vacantes).'),
-        expYears: { type: 'integer', required: true, min: 0, description: 'Años de experiencia (>= 0).' },
-        status: { type: 'string', required: false, default: 'Recibido', enum: STATUSES, description: 'Estado del proceso.' },
-        academicDegree: optionalText('Grado académico (tbl_grados_academicos); debe cumplir el exigido por la vacante.')
+        ...personFields('del postulante', { nameField: 'applicantName' }),
+        position: text('Puesto vacante (spnPosition, tbl_vacantes).'),
+        academicDegree: text('Grado académico (spnAcademicDegree, tbl_grados_academicos); igual o superior al exigido por la vacante.'),
+        expYears: { type: 'integer', required: true, min: 0, max: 60, description: 'Años de experiencia (txtExpYears), >= 0.' },
+        status: { type: 'string', required: false, default: 'Recibido', enum: STATUSES, description: 'Estado del proceso (txtStatus).' }
     },
 
     catalog: {
@@ -44,32 +42,24 @@ module.exports = {
                 { id: 'GRA-05', name: 'Maestría', level: 5 },
                 { id: 'GRA-06', name: 'Doctorado', level: 6 }
             ]
-        },
-        applicationStatuses: {
-            table: 'tbl_estados_postulacion',
-            description: 'Estados posibles de una postulación (valores de status).',
-            data: STATUSES.map((name, i) => ({ id: i + 1, name }))
         }
     },
 
     filters: {
+        ...personFilters('applicantName'),
         position: { field: 'position', op: 'eq', description: 'Puesto vacante.' },
+        academicDegree: { field: 'academicDegree', op: 'eq', description: 'Grado académico.' },
         minExpYears: { field: 'expYears', op: 'gte', description: 'Años de experiencia mínimos.' },
         status: { field: 'status', op: 'eq', description: 'Estado.' }
     },
 
     sort: [['applicantName', 'asc']],
 
-    unique: [
-        { fields: ['email', 'position'], code: 'APPLICATION_DUPLICATE', message: 'Ese correo ya se postuló a este puesto.' }
-    ],
-
     businessRules: [
-        ['expYears >= 0; email debe contener "@" y "."; status debe ser un estado válido.', 'VALIDATION_ERROR'],
+        ['expYears >= 0; status debe ser un estado válido.', 'VALIDATION_ERROR'],
         ['position debe existir en tbl_vacantes.', 'VACANCY_NOT_FOUND'],
-        ['academicDegree, si se envía, debe existir en tbl_grados_academicos.', 'ACADEMIC_DEGREE_NOT_FOUND'],
-        ['academicDegree debe ser igual o superior al grado exigido por la vacante.', 'DEGREE_BELOW_REQUIRED'],
-        ['Un correo no puede postularse dos veces al mismo puesto.', 'APPLICATION_DUPLICATE', 409]
+        ['academicDegree debe existir en tbl_grados_academicos.', 'ACADEMIC_DEGREE_NOT_FOUND'],
+        ['academicDegree debe ser igual o superior al grado exigido por la vacante.', 'DEGREE_BELOW_REQUIRED']
     ],
 
     rules(e, ctx) {
@@ -77,28 +67,29 @@ module.exports = {
             code: 'VACANCY_NOT_FOUND', message: `El puesto vacante '${e.position}' no existe.`
         });
         e.position = vacancy.name;
-        e.email = e.email.toLowerCase();
 
-        if (e.academicDegree !== null) {
-            const degree = ctx.lookup('academicDegrees', e.academicDegree, {
-                code: 'ACADEMIC_DEGREE_NOT_FOUND', message: `El grado académico '${e.academicDegree}' no existe.`
-            });
-            e.academicDegree = degree.name;
+        const degree = ctx.lookup('academicDegrees', e.academicDegree, {
+            code: 'ACADEMIC_DEGREE_NOT_FOUND', message: `El grado académico '${e.academicDegree}' no existe.`
+        });
+        e.academicDegree = degree.name;
 
-            const required = ctx.catalog.academicDegrees.find(d => d.name === vacancy.requiredDegree);
-            if (degree.level < required.level) {
-                ctx.fail('DEGREE_BELOW_REQUIRED', `El puesto ${vacancy.name} exige al menos ${required.name}.`);
-            }
+        const required = ctx.catalog.academicDegrees.find(d => d.name === vacancy.requiredDegree);
+        if (degree.level < required.level) {
+            ctx.fail('DEGREE_BELOW_REQUIRED', `El puesto ${vacancy.name} exige al menos ${required.name}.`);
         }
     },
 
     example: {
-        id: 'REC-050',
-        applicantName: 'Kevin Morales',
+        id: '998880777',
+        applicantName: 'Kevin',
+        firstName: 'Morales',
+        lastName: 'Araya',
+        phone: '81119988',
         email: 'kevin@gmail.com',
+        address: 'Cartago, Paraíso',
         position: 'Analista de Datos',
+        academicDegree: 'Licenciatura',
         expYears: 4,
-        status: 'Entrevistado',
-        academicDegree: 'Licenciatura'
+        status: 'Entrevistado'
     }
 };

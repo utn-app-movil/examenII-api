@@ -1,11 +1,21 @@
 [
   {
-    "id": "FLI-707",
+    "id": "808880999",
+    "name": "Esteban",
+    "firstName": "Quesada",
+    "lastName": "Calvo",
+    "phone": "82223344",
+    "email": "esteban@gmail.com",
+    "address": "Alajuela, San Rafael",
     "flightNumber": "AV-640",
     "origin": "San José (SJO)",
     "destination": "Bogotá (BOG)",
-    "aircraftModel": "Airbus A320",
-    "totalPassengers": 160,
-    "seatsAvailable": 20
+    "airline": "Avianca",
+    "passengers": 2,
+    "dateTime": "2025-05-10 06:00",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

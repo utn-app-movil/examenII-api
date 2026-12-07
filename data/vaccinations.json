@@ -1,10 +1,19 @@
 [
   {
-    "id": "VAC-101",
-    "patientName": "Elena Monge",
+    "id": "654440555",
+    "patientName": "Elena",
+    "firstName": "Monge",
+    "lastName": "Salas",
+    "phone": "87778899",
+    "email": "elena.monge@gmail.com",
+    "address": "San José, Moravia",
     "vaccineName": "Tetánica",
     "appliedDoses": 1,
     "totalDoses": 3,
-    "nextDoseDate": "2025-09-29"
+    "nextDoseDate": "2025-09-29",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

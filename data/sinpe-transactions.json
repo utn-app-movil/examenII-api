@@ -1,11 +1,20 @@
 [
   {
-    "id": "SIN-771",
+    "id": "432220333",
+    "name": "Mariana",
+    "firstName": "Mora",
+    "lastName": "Calvo",
     "originPhone": "88881111",
+    "email": "mariana@gmail.com",
+    "address": "San José, Zapote",
     "recipientPhone": "87654321",
-    "recipientName": "Mariana Mora",
-    "bankName": "BAC Credomatic",
+    "recipientName": "Carlos López",
     "amount": 15000,
-    "sinpeDateTime": "2025-03-29 11:20"
+    "description": "Pago almuerzo",
+    "dateTime": "2025-03-29 11:20",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

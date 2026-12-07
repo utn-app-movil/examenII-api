@@ -1,4 +1,4 @@
-const { text } = require('./helpers');
+const { text, personFields, personFilters } = require('./helpers');
 
 module.exports = {
     key: 'appointments',
@@ -6,20 +6,19 @@ module.exports = {
     activity: 'App',
     title: 'Citas médicas',
     schemaName: 'Appointment',
-    idPrefix: 'APP',
     label: { singular: 'cita', plural: 'citas', gender: 'f' },
 
     fields: {
-        name: text('Nombre del paciente.'),
-        doctorName: text('Médico (tbl_doctores).'),
-        specialty: text('Especialidad (tbl_especialidades).'),
-        appointmentDateTime: { type: 'datetime', required: true, description: 'Fecha y hora de la cita (YYYY-MM-DD HH:mm), posterior a la actual.' }
+        ...personFields('del paciente', { addressLabel: 'Dirección del paciente (txtAddress).' }),
+        doctorName: text('Médico asignado (txtDoctor, tbl_doctores); debe atender la especialidad.'),
+        specialty: text('Especialidad médica (spnSpecialty, tbl_especialidades).'),
+        appointmentDateTime: { type: 'datetime', required: true, description: 'Fecha y hora de la cita (txtDateTime, YYYY-MM-DD HH:mm), posterior a la actual.' }
     },
 
     catalog: {
         specialties: {
             table: 'tbl_especialidades',
-            description: 'Especialidades médicas.',
+            description: 'Especialidades médicas (spnSpecialty).',
             data: [
                 { id: 'ESP-01', name: 'Medicina General' },
                 { id: 'ESP-02', name: 'Pediatría' },
@@ -45,8 +44,8 @@ module.exports = {
     },
 
     filters: {
+        ...personFilters(),
         specialty: { field: 'specialty', op: 'eq', description: 'Especialidad médica.' },
-        name: { field: 'name', op: 'contains', description: 'Nombre del paciente (contiene).' },
         doctorName: { field: 'doctorName', op: 'eq', description: 'Médico.' },
         date: { field: 'appointmentDateTime', op: 'date', description: 'Día de la cita (YYYY-MM-DD).' }
     },
@@ -54,15 +53,15 @@ module.exports = {
     sort: [['appointmentDateTime', 'asc']],
 
     unique: [
-        { fields: ['name', 'appointmentDateTime'], code: 'APPOINTMENT_DUPLICATE', message: 'El paciente ya tiene una cita registrada en ese horario.' }
+        { fields: ['doctorName', 'appointmentDateTime'], code: 'DOCTOR_NOT_AVAILABLE', message: 'El médico ya tiene una cita en ese horario.' }
     ],
 
     businessRules: [
         ['La especialidad debe existir en tbl_especialidades.', 'SPECIALTY_NOT_FOUND'],
         ['El médico debe existir en tbl_doctores.', 'DOCTOR_NOT_FOUND'],
         ['El médico debe pertenecer a la especialidad seleccionada.', 'DOCTOR_SPECIALTY_MISMATCH'],
-        ['appointmentDateTime debe ser posterior a la fecha y hora actual (se valida al crear o al cambiarla).', 'APPOINTMENT_DATE_NOT_FUTURE'],
-        ['No se permiten citas duplicadas para el mismo paciente en el mismo horario.', 'APPOINTMENT_DUPLICATE', 409]
+        ['appointmentDateTime debe ser posterior a la fecha y hora actual, isAfter(now) (se valida al crear o al cambiarla).', 'APPOINTMENT_DATE_NOT_FUTURE'],
+        ['Un médico no puede tener dos citas en el mismo horario.', 'DOCTOR_NOT_AVAILABLE', 409]
     ],
 
     rules(e, ctx) {
@@ -84,8 +83,13 @@ module.exports = {
     },
 
     example: {
-        id: 'APP-001',
-        name: 'Carlos Ruiz',
+        id: '101110222',
+        name: 'Carlos',
+        firstName: 'Ruiz',
+        lastName: 'Mora',
+        phone: '88881122',
+        email: 'carlos@gmail.com',
+        address: 'San José, Central',
         doctorName: 'Dra. Ana López',
         specialty: 'Pediatría',
         appointmentDateTime: '2025-04-15 10:30'

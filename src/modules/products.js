@@ -1,87 +1,99 @@
-const { text, optionalText, exchangeRatesCatalog } = require('./helpers');
-const { productCategories } = require('../data/shared');
-const { round2 } = require('../utils/numberUtils');
+const { text, personFields, personFilters } = require('./helpers');
+const { sameText } = require('../utils/textUtils');
 
 module.exports = {
     key: 'products',
     path: 'products',
     activity: 'Prod',
-    title: 'Catálogo de productos',
-    schemaName: 'Product',
-    idPrefix: 'PRD',
-    label: { singular: 'producto', plural: 'productos', gender: 'm' },
+    title: 'Órdenes de productos',
+    schemaName: 'ProductOrder',
+    label: { singular: 'orden de productos', plural: 'órdenes de productos', gender: 'f' },
 
     fields: {
-        productCode: { type: 'string', required: true, pattern: /^\d{8,14}$/, patternMessage: 'El código de barras debe tener entre 8 y 14 dígitos.', description: 'Código de barras (requerido, único).' },
-        name: text('Nombre del producto.'),
-        category: optionalText('Categoría (tbl_categorias_prod).'),
-        price: { type: 'number', required: true, gt: 0, description: 'Precio sin IVA.' },
-        taxRate: { type: 'number', required: true, description: 'Tarifa de IVA en % (tbl_tarifas_iva): 13, 4, 2, 1 o 0.' },
-        finalPrice: { type: 'number', computed: true, description: 'price + price * taxRate / 100 (2 decimales).' }
+        ...personFields('del solicitante', { addressLabel: 'Dirección de entrega (txtAddress).' }),
+        orderNum: { type: 'string', required: true, upper: true, pattern: /^ORD-\d{1,8}$/, patternMessage: 'Formato ORD-NNNN, p. ej. ORD-5011.', description: 'Número único de orden (txtOrderNum).' },
+        selectedProducts: { type: 'array', required: true, minItems: 1, description: 'Productos seleccionados (chkProdA, chkProdB, chkProdC; tbl_productos); al menos uno.' },
+        quantity: { type: 'integer', required: true, gt: 0, description: 'Cantidad total (txtQuantity), > 0.' },
+        targetCompany: text('Empresa destino (spnTargetCompany, tbl_empresas_destino).'),
+        startDate: { type: 'datetime', required: true, description: 'Fecha de emisión del pedido (txtStartDate, YYYY-MM-DD HH:mm).' },
+        deliveryDate: { type: 'datetime', required: true, description: 'Fecha de entrega programada (txtDeliveryDate, YYYY-MM-DD HH:mm), posterior a startDate.' }
     },
 
     catalog: {
-        productCategories: {
-            table: 'tbl_categorias_prod',
-            description: 'Categorías de producto.',
-            data: productCategories
-        },
-        taxRates: {
-            table: 'tbl_tarifas_iva',
-            description: 'Tarifas de IVA vigentes.',
+        targetCompanies: {
+            table: 'tbl_empresas_destino',
+            description: 'Empresas destino (spnTargetCompany).',
             data: [
-                { code: 'GEN', description: 'Tarifa general', rate: 13.0 },
-                { code: 'RED4', description: 'Tarifa reducida 4%', rate: 4.0 },
-                { code: 'RED2', description: 'Tarifa reducida 2%', rate: 2.0 },
-                { code: 'RED1', description: 'Canasta básica 1%', rate: 1.0 },
-                { code: 'EXE', description: 'Exento', rate: 0.0 }
+                { id: 'EMP-01', name: 'Distribuidora Central' },
+                { id: 'EMP-02', name: 'Supermercados del Valle' },
+                { id: 'EMP-03', name: 'Comercializadora Pacífico' },
+                { id: 'EMP-04', name: 'Almacenes del Caribe' }
             ]
-        },
-        exchangeRates: exchangeRatesCatalog
+        }
+    },
+
+    // Reference data: validated by the API, not a Room table of the Activity (not returned by /catalog)
+    reference: {
+        products: {
+            table: 'tbl_productos',
+            description: 'Productos que se pueden ordenar (chkProdA, chkProdB, chkProdC), precio en colones.',
+            data: [
+                { code: 'A', name: 'Producto A', unitPrice: 2500.00, checkBox: 'chkProdA' },
+                { code: 'B', name: 'Producto B', unitPrice: 4000.00, checkBox: 'chkProdB' },
+                { code: 'C', name: 'Producto C', unitPrice: 6500.00, checkBox: 'chkProdC' }
+            ]
+        }
     },
 
     filters: {
-        category: { field: 'category', op: 'eq', description: 'Categoría.' },
-        minPrice: { field: 'price', op: 'gte', description: 'Precio mínimo.' },
-        maxPrice: { field: 'price', op: 'lte', description: 'Precio máximo.' },
-        name: { field: 'name', op: 'contains', description: 'Nombre (contiene).' }
+        ...personFilters(),
+        orderNum: { field: 'orderNum', op: 'eq', description: 'Número de orden.' },
+        targetCompany: { field: 'targetCompany', op: 'eq', description: 'Empresa destino.' },
+        product: { op: 'custom', type: 'string', description: 'Órdenes que incluyen el producto.', test: (e, value) => (e.selectedProducts || []).some(p => sameText(p, value)) },
+        deliveryDate: { field: 'deliveryDate', op: 'date', description: 'Día de entrega (YYYY-MM-DD).' }
     },
 
-    sort: [['name', 'asc']],
+    sort: [['deliveryDate', 'asc']],
 
     unique: [
-        { fields: ['productCode'], code: 'PRODUCT_CODE_DUPLICATE', message: 'Ya existe un producto con ese código de barras.' }
+        { fields: ['orderNum'], code: 'ORDER_NUMBER_DUPLICATE', message: 'Ya existe una orden con ese número.' }
     ],
 
     businessRules: [
-        ['productCode (código de barras) es requerido y único.', 'PRODUCT_CODE_DUPLICATE', 409],
-        ['taxRate debe existir en tbl_tarifas_iva.', 'TAX_RATE_NOT_FOUND'],
-        ['category, si se envía, debe existir en tbl_categorias_prod.', 'CATEGORY_NOT_FOUND'],
-        ['finalPrice = price + price * taxRate / 100 (calculado).', null]
+        ['Debe seleccionar al menos un producto.', 'VALIDATION_ERROR'],
+        ['Cada producto debe existir en tbl_productos.', 'PRODUCT_NOT_FOUND'],
+        ['targetCompany debe existir en tbl_empresas_destino.', 'TARGET_COMPANY_NOT_FOUND'],
+        ['deliveryDate debe ser posterior a startDate.', 'DELIVERY_BEFORE_START'],
+        ['orderNum es único.', 'ORDER_NUMBER_DUPLICATE', 409]
     ],
 
     rules(e, ctx) {
-        if (!ctx.catalog.taxRates.some(t => t.rate === e.taxRate)) {
-            ctx.fail('TAX_RATE_NOT_FOUND', `La tarifa de IVA ${e.taxRate}% no existe.`);
-        }
-        if (e.category !== null) {
-            e.category = ctx.lookup('productCategories', e.category, {
-                code: 'CATEGORY_NOT_FOUND', message: `La categoría '${e.category}' no existe.`
-            }).name;
-        }
-    },
+        e.selectedProducts = e.selectedProducts.map(name => ctx.lookup('products', name, {
+            by: ['name', 'code'], code: 'PRODUCT_NOT_FOUND', message: `El producto '${name}' no existe.`
+        }).name);
 
-    compute(e) {
-        e.finalPrice = round2(e.price + e.price * (e.taxRate / 100));
+        e.targetCompany = ctx.lookup('targetCompanies', e.targetCompany, {
+            code: 'TARGET_COMPANY_NOT_FOUND', message: `La empresa '${e.targetCompany}' no existe.`
+        }).name;
+
+        if (e.deliveryDate <= e.startDate) {
+            ctx.fail('DELIVERY_BEFORE_START', 'La fecha de entrega debe ser posterior a la de emisión.');
+        }
     },
 
     example: {
-        id: 'PRD-202',
-        productCode: '7441000111',
-        name: 'Café Molido 500g',
-        category: 'Abarrotes',
-        price: 3000.00,
-        taxRate: 13.0,
-        finalPrice: 3390.00
+        id: '887770666',
+        name: 'Laura',
+        firstName: 'Morales',
+        lastName: 'Campos',
+        phone: '82221100',
+        email: 'laura@tienda.com',
+        address: 'San José, Chepe Centro',
+        orderNum: 'ORD-5011',
+        selectedProducts: ['Producto A', 'Producto C'],
+        quantity: 20,
+        targetCompany: 'Distribuidora Central',
+        startDate: '2025-01-10 08:00',
+        deliveryDate: '2025-01-20 17:00'
     }
 };

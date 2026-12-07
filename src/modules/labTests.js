@@ -1,73 +1,100 @@
-const { text } = require('./helpers');
+const { text, personFields, personFilters } = require('./helpers');
 
 module.exports = {
     key: 'lab-tests',
     path: 'lab-tests',
     activity: 'Ens',
-    title: 'Ensayos de laboratorio',
-    schemaName: 'LabTest',
-    idPrefix: 'ENS',
-    label: { singular: 'ensayo', plural: 'ensayos', gender: 'm' },
+    title: 'Pólizas y seguros',
+    schemaName: 'InsurancePolicy',
+    label: { singular: 'póliza', plural: 'pólizas', gender: 'f' },
 
     fields: {
-        testName: text('Tipo de ensayo (tbl_tipos_ensayo).'),
-        sampleCode: text('Código de la muestra.'),
-        resultValue: { type: 'number', required: true, description: 'Resultado (decimal de alta precisión).' },
-        approved: { type: 'boolean', computed: true, description: 'true si resultValue está dentro del rango de tbl_rangos_tolerancia.' }
+        ...personFields('del asegurado titular'),
+        policyNum: text('Número único de póliza (txtPolicyNum).', { upper: true, maxLength: 30 }),
+        company: text('Empresa aseguradora (spnCompany, tbl_empresas_aseguradoras).'),
+        insuranceType: text('Tipo de seguro (spnInsuranceType, tbl_tipos_seguro).'),
+        premium: { type: 'number', required: true, gt: 0, description: 'Monto de la prima (txtPremium); al menos la prima mínima del tipo de seguro.' },
+        startDate: { type: 'date', required: true, description: 'Fecha de inicio (txtStartDate, YYYY-MM-DD).' },
+        expirationDate: { type: 'date', required: true, description: 'Fecha de vencimiento (txtExpirationDate, YYYY-MM-DD), posterior a startDate.' }
     },
 
     catalog: {
-        testTypes: {
-            table: 'tbl_tipos_ensayo',
-            description: 'Tipos de ensayo.',
+        companies: {
+            table: 'tbl_empresas_aseguradoras',
+            description: 'Empresas aseguradoras (spnCompany).',
             data: [
-                { id: 'TEN-01', name: 'Prueba de PH', unit: 'pH' },
-                { id: 'TEN-02', name: 'Glucosa en sangre', unit: 'mg/dL' },
-                { id: 'TEN-03', name: 'Turbidez del agua', unit: 'NTU' },
-                { id: 'TEN-04', name: 'Resistencia a la compresión', unit: 'MPa' },
-                { id: 'TEN-05', name: 'Hemoglobina', unit: 'g/dL' }
+                { code: 'INS', name: 'INS' },
+                { code: 'ASSA', name: 'ASSA Seguros' },
+                { code: 'MAPFRE', name: 'MAPFRE' },
+                { code: 'PAN', name: 'Pan-American Life' },
+                { code: 'QUA', name: 'Seguros Qualitas' }
             ]
         },
-        toleranceRanges: {
-            table: 'tbl_rangos_tolerancia',
-            description: 'Mínimo y máximo aprobados (inclusive) por tipo de ensayo.',
+        insuranceTypes: {
+            table: 'tbl_tipos_seguro',
+            description: 'Tipos de seguro con su prima mínima (colones).',
             data: [
-                { testName: 'Prueba de PH', min: 6.5, max: 8.5 },
-                { testName: 'Glucosa en sangre', min: 70, max: 100 },
-                { testName: 'Turbidez del agua', min: 0, max: 5 },
-                { testName: 'Resistencia a la compresión', min: 21, max: 35 },
-                { testName: 'Hemoglobina', min: 12, max: 17.5 }
+                { id: 'TSE-01', name: 'Salud y Vida', minPremium: 20000.00 },
+                { id: 'TSE-02', name: 'Automóvil', minPremium: 30000.00 },
+                { id: 'TSE-03', name: 'Hogar', minPremium: 15000.00 },
+                { id: 'TSE-04', name: 'Viajero', minPremium: 10000.00 },
+                { id: 'TSE-05', name: 'Riesgos del Trabajo', minPremium: 25000.00 }
             ]
         }
     },
 
     filters: {
-        approved: { field: 'approved', op: 'bool', description: 'Aprobado (true) o rechazado (false).' },
-        testName: { field: 'testName', op: 'eq', description: 'Tipo de ensayo.' },
-        sampleCode: { field: 'sampleCode', op: 'contains', description: 'Código de muestra (contiene).' }
+        ...personFilters(),
+        company: { field: 'company', op: 'eq', description: 'Aseguradora.' },
+        insuranceType: { field: 'insuranceType', op: 'eq', description: 'Tipo de seguro.' },
+        policyNum: { field: 'policyNum', op: 'contains', description: 'Número de póliza (contiene).' }
     },
 
+    sort: [['expirationDate', 'asc']],
+
+    unique: [
+        { fields: ['policyNum'], code: 'POLICY_NUMBER_DUPLICATE', message: 'Ya existe una póliza con ese número.' }
+    ],
+
     businessRules: [
-        ['testName debe existir en tbl_tipos_ensayo.', 'TEST_TYPE_NOT_FOUND'],
-        ['approved lo calcula el servidor: true si min <= resultValue <= max (tbl_rangos_tolerancia).', null]
+        ['company debe existir en tbl_empresas_aseguradoras.', 'COMPANY_NOT_FOUND'],
+        ['insuranceType debe existir en tbl_tipos_seguro.', 'INSURANCE_TYPE_NOT_FOUND'],
+        ['premium debe ser al menos la prima mínima del tipo de seguro.', 'PREMIUM_BELOW_MINIMUM'],
+        ['expirationDate debe ser posterior a startDate.', 'EXPIRATION_BEFORE_START'],
+        ['policyNum es único.', 'POLICY_NUMBER_DUPLICATE', 409]
     ],
 
     rules(e, ctx) {
-        e.testName = ctx.lookup('testTypes', e.testName, {
-            code: 'TEST_TYPE_NOT_FOUND', message: `El tipo de ensayo '${e.testName}' no existe.`
+        e.company = ctx.lookup('companies', e.company, {
+            by: ['name', 'code'], code: 'COMPANY_NOT_FOUND', message: `La aseguradora '${e.company}' no existe.`
         }).name;
-    },
 
-    compute(e, ctx) {
-        const range = ctx.catalog.toleranceRanges.find(r => r.testName === e.testName);
-        e.approved = !!range && e.resultValue >= range.min && e.resultValue <= range.max;
+        const type = ctx.lookup('insuranceTypes', e.insuranceType, {
+            code: 'INSURANCE_TYPE_NOT_FOUND', message: `El tipo de seguro '${e.insuranceType}' no existe.`
+        });
+        e.insuranceType = type.name;
+
+        if (e.premium < type.minPremium) {
+            ctx.fail('PREMIUM_BELOW_MINIMUM', `La prima mínima para ${type.name} es ${type.minPremium}.`);
+        }
+        if (e.expirationDate <= e.startDate) {
+            ctx.fail('EXPIRATION_BEFORE_START', 'La fecha de vencimiento debe ser posterior a la de inicio.');
+        }
     },
 
     example: {
-        id: 'ENS-88',
-        testName: 'Prueba de PH',
-        sampleCode: 'SMP-2025-A',
-        resultValue: 7.35,
-        approved: true
+        id: '505550666',
+        name: 'Pedro',
+        firstName: 'Sánchez',
+        lastName: 'Vargas',
+        phone: '83332211',
+        email: 'pedro@gmail.com',
+        address: 'Alajuela, Central',
+        policyNum: 'POL-99283',
+        company: 'INS',
+        insuranceType: 'Salud y Vida',
+        premium: 35000.00,
+        startDate: '2025-01-01',
+        expirationDate: '2026-01-01'
     }
 };

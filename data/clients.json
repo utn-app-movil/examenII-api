@@ -1,6 +1,12 @@
 [
   {
-    "id": "CLI-501",
+    "id": "303330444",
+    "name": "Juan",
+    "firstName": "Pérez",
+    "lastName": "Gómez",
+    "phone": "22334455",
+    "email": "contacto@techcr.com",
+    "address": "De la iglesia 100m norte",
     "companyName": "Tech Solutions CR",
     "corporateId": "3101123456",
     "province": "San José",
@@ -9,6 +15,10 @@
     "services": [
       "Desarrollo",
       "Soporte"
-    ]
+    ],
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

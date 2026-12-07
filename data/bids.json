@@ -1,11 +1,20 @@
 [
   {
-    "id": "BID-101",
-    "name": "María Fernández",
+    "id": "202220333",
+    "name": "María",
+    "firstName": "Fernández",
+    "lastName": "Soto",
+    "phone": "87654321",
+    "email": "maria@gmail.com",
+    "address": "Cartago, Paraíso",
     "articleCode": "ART-002",
     "description": "Oferta por consola retro",
-    "bidAmount": 150,
+    "bidAmount": 150000,
     "awarded": false,
-    "bidDateTime": "2025-03-20 14:00"
+    "bidDateTime": "2025-03-20 14:00",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

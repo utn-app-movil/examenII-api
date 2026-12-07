@@ -1,5 +1,4 @@
-const { text } = require('./helpers');
-const { addMonths } = require('../utils/dateUtils');
+const { text, personFields, personFilters } = require('./helpers');
 
 module.exports = {
     key: 'vaccinations',
@@ -7,60 +6,58 @@ module.exports = {
     activity: 'Vac',
     title: 'Vacunación',
     schemaName: 'Vaccination',
-    idPrefix: 'VAC',
-    label: { singular: 'registro de vacunación', plural: 'registros de vacunación', gender: 'm' },
+    label: { singular: 'carné de vacunación', plural: 'carnés de vacunación', gender: 'm' },
 
     fields: {
-        patientName: text('Nombre del paciente.'),
-        vaccineName: text('Vacuna (tbl_catalogo_vacunas).'),
-        appliedDoses: { type: 'integer', required: true, min: 1, description: 'Dosis aplicadas (>= 1), no más que totalDoses.' },
-        totalDoses: { type: 'integer', computed: true, description: 'Dosis totales de la vacuna (tbl_catalogo_vacunas).' },
-        nextDoseDate: { type: 'date', computed: true, description: 'Hoy + meses de refuerzo (tbl_intervalo_refuerzo); se recalcula al cambiar appliedDoses o la vacuna.' }
+        ...personFields('del paciente', { nameField: 'patientName' }),
+        vaccineName: text('Vacuna (spnVaccineName, tbl_catalogo_vacunas).'),
+        appliedDoses: { type: 'integer', required: true, min: 1, description: 'Dosis aplicadas (txtAppliedDoses), entre 1 y totalDoses.' },
+        totalDoses: { type: 'integer', computed: true, description: 'Dosis totales del esquema de la vacuna (txtTotalDoses, tbl_catalogo_vacunas).' },
+        nextDoseDate: { type: 'date', required: false, description: 'Próximo refuerzo (txtNextDoseDate, YYYY-MM-DD). Obligatorio mientras appliedDoses < totalDoses (posterior a hoy al crearlo o cambiarlo); null cuando el esquema está completo.' }
     },
 
     catalog: {
         vaccines: {
             table: 'tbl_catalogo_vacunas',
-            description: 'Vacunas con su cantidad total de dosis.',
+            description: 'Vacunas (spnVaccineName) con las dosis del esquema.',
             data: [
-                { id: 'VCN-01', name: 'Tetánica', totalDoses: 3 },
-                { id: 'VCN-02', name: 'Hepatitis B', totalDoses: 3 },
-                { id: 'VCN-03', name: 'Influenza', totalDoses: 1 },
-                { id: 'VCN-04', name: 'COVID-19', totalDoses: 2 },
-                { id: 'VCN-05', name: 'VPH', totalDoses: 2 },
-                { id: 'VCN-06', name: 'Sarampión, Rubéola y Paperas (SRP)', totalDoses: 2 }
+                { id: 'VAC-01', name: 'Tetánica', totalDoses: 3 },
+                { id: 'VAC-02', name: 'Hepatitis B', totalDoses: 3 },
+                { id: 'VAC-03', name: 'Influenza', totalDoses: 1 },
+                { id: 'VAC-04', name: 'COVID-19', totalDoses: 2 },
+                { id: 'VAC-05', name: 'VPH', totalDoses: 2 },
+                { id: 'VAC-06', name: 'Sarampión (SRP)', totalDoses: 2 }
             ]
         },
         boosterIntervals: {
             table: 'tbl_intervalo_refuerzo',
-            description: 'Meses hasta la próxima dosis / refuerzo por vacuna.',
+            description: 'Meses sugeridos entre dosis, por vacuna (para proponer nextDoseDate).',
             data: [
                 { vaccine: 'Tetánica', months: 6 },
-                { vaccine: 'Hepatitis B', months: 5 },
+                { vaccine: 'Hepatitis B', months: 1 },
                 { vaccine: 'Influenza', months: 12 },
-                { vaccine: 'COVID-19', months: 6 },
+                { vaccine: 'COVID-19', months: 2 },
                 { vaccine: 'VPH', months: 6 },
-                { vaccine: 'Sarampión, Rubéola y Paperas (SRP)', months: 48 }
+                { vaccine: 'Sarampión (SRP)', months: 1 }
             ]
         }
     },
 
     filters: {
+        ...personFilters('patientName'),
         vaccineName: { field: 'vaccineName', op: 'eq', description: 'Vacuna.' },
-        patientName: { field: 'patientName', op: 'contains', description: 'Paciente (contiene).' }
+        complete: { op: 'custom', type: 'boolean', description: 'Esquema completo (appliedDoses = totalDoses).', test: (e, value) => (e.appliedDoses >= e.totalDoses) === value },
+        nextDoseDate: { field: 'nextDoseDate', op: 'date', description: 'Próximo refuerzo (YYYY-MM-DD o YYYY-MM).' }
     },
 
-    sort: [['patientName', 'asc'], ['vaccineName', 'asc']],
-
-    unique: [
-        { fields: ['patientName', 'vaccineName'], code: 'VACCINATION_DUPLICATE', message: 'El paciente ya tiene un registro para esa vacuna; actualice las dosis aplicadas.' }
-    ],
+    sort: [['nextDoseDate', 'asc']],
 
     businessRules: [
         ['vaccineName debe existir en tbl_catalogo_vacunas.', 'VACCINE_NOT_FOUND'],
-        ['appliedDoses debe ser menor o igual a totalDoses de la vacuna.', 'DOSES_EXCEED_TOTAL'],
-        ['Un registro por paciente y vacuna.', 'VACCINATION_DUPLICATE', 409],
-        ['totalDoses y nextDoseDate = hoy + meses de refuerzo (calculados).', null]
+        ['appliedDoses no puede superar totalDoses de la vacuna.', 'DOSES_EXCEEDED'],
+        ['Si appliedDoses < totalDoses, nextDoseDate es obligatorio.', 'NEXT_DOSE_DATE_REQUIRED'],
+        ['nextDoseDate debe ser posterior a hoy (se valida al crear o al cambiarla).', 'NEXT_DOSE_DATE_NOT_FUTURE'],
+        ['totalDoses = dosis del esquema en tbl_catalogo_vacunas (calculado); nextDoseDate = null con el esquema completo.', null]
     ],
 
     rules(e, ctx) {
@@ -70,24 +67,31 @@ module.exports = {
         e.vaccineName = vaccine.name;
 
         if (e.appliedDoses > vaccine.totalDoses) {
-            ctx.fail('DOSES_EXCEED_TOTAL', `${vaccine.name} tiene ${vaccine.totalDoses} dosis; no se pueden registrar ${e.appliedDoses}.`);
+            ctx.fail('DOSES_EXCEEDED', `${vaccine.name} tiene ${vaccine.totalDoses} dosis en su esquema.`);
+        }
+        if (e.appliedDoses < vaccine.totalDoses) {
+            if (!e.nextDoseDate) {
+                ctx.fail('NEXT_DOSE_DATE_REQUIRED', 'Indique la fecha del próximo refuerzo (el esquema no está completo).');
+            }
+            if (ctx.changed('nextDoseDate') && e.nextDoseDate <= ctx.today) {
+                ctx.fail('NEXT_DOSE_DATE_NOT_FUTURE', 'La fecha del próximo refuerzo debe ser posterior a hoy.');
+            }
         }
     },
 
     compute(e, ctx) {
         e.totalDoses = ctx.catalog.vaccines.find(v => v.name === e.vaccineName).totalDoses;
-
-        if (ctx.changed('appliedDoses') || ctx.changed('vaccineName')) {
-            const { months } = ctx.catalog.boosterIntervals.find(b => b.vaccine === e.vaccineName);
-            e.nextDoseDate = addMonths(ctx.today, months);
-        } else {
-            e.nextDoseDate = ctx.previous.nextDoseDate;
-        }
+        if (e.appliedDoses >= e.totalDoses) e.nextDoseDate = null;
     },
 
     example: {
-        id: 'VAC-101',
-        patientName: 'Elena Monge',
+        id: '654440555',
+        patientName: 'Elena',
+        firstName: 'Monge',
+        lastName: 'Salas',
+        phone: '87778899',
+        email: 'elena.monge@gmail.com',
+        address: 'San José, Moravia',
         vaccineName: 'Tetánica',
         appliedDoses: 1,
         totalDoses: 3,

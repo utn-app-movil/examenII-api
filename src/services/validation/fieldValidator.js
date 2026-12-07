@@ -11,6 +11,7 @@
  *   minLength / maxLength / pattern / patternMessage   for strings
  *   enum        allowed values (matched ignoring case and accents, stored canonical)
  *   upper       uppercase strings before validating
+ *   lower       lowercase strings before validating (e-mail)
  *   minItems    for arrays (of strings)
  */
 const AppError = require('../../utils/AppError');
@@ -50,6 +51,9 @@ function validateValue(def, raw) {
 
     if (def.type === 'string' && def.upper && typeof value === 'string') {
         value = value.toUpperCase();
+    }
+    if (def.type === 'string' && def.lower && typeof value === 'string') {
+        value = value.toLowerCase();
     }
 
     if (def.type === 'array' && Array.isArray(value)) {

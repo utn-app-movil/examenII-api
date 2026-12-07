@@ -1,14 +1,24 @@
 [
   {
-    "id": "WAT-882",
-    "meterNumber": "MED-00948",
+    "id": "876660777",
+    "name": "Alonso",
+    "firstName": "Navarro",
+    "lastName": "Vargas",
+    "phone": "81110022",
+    "email": "alonso@gmail.com",
+    "address": "Alajuela, San Antonio",
     "province": "Alajuela",
     "canton": "Alajuela Central",
     "district": "Alajuela",
     "sector": "Sector Norte - Alajuela",
+    "meterNumber": "MED-00948",
     "previousReading": 1250,
     "currentReading": 1285,
     "consumptionM3": 35,
-    "estimatedCost": 17500
+    "estimatedCost": 17500,
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

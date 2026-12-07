@@ -251,11 +251,29 @@ describe('error responses (HTTP status other than 200 / 201)', () => {
         }
     });
 
-    test('400 examples of POST include VALIDATION_ERROR with the real list of required fields', () => {
+    test('400 examples of POST include VALIDATION_ERROR with the real list of required fields (and createdBy)', () => {
         for (const def of modules) {
             const examples = spec.paths[`/api/${def.path}`].post.responses[400].content['application/json'].examples;
             const required = Object.entries(def.fields).filter(([, f]) => f.required && !f.computed).map(([name]) => name);
-            expect({ module: def.key, fields: examples.VALIDATION_ERROR.value.data.map(e => e.field) }).toEqual({ module: def.key, fields: required });
+            expect({ module: def.key, fields: examples.VALIDATION_ERROR.value.data.map(e => e.field) }).toEqual({ module: def.key, fields: [...required, 'createdBy'] });
+        }
+    });
+
+    test('POST documents 409 RECORD_ALREADY_EXISTS; POST and PUT document 400 CREATED_BY_MISMATCH; id and createdBy in the bodies', () => {
+        for (const def of modules) {
+            const post = spec.paths[`/api/${def.path}`].post;
+            const put = spec.paths[`/api/${def.path}/{id}`].put;
+            const codes = (op, status) => Object.values(op.responses[status].content['application/json'].examples).map(e => e.value.responseCode);
+
+            expect({ module: def.key, conflict: codes(post, 409).includes('RECORD_ALREADY_EXISTS') }).toEqual({ module: def.key, conflict: true });
+            expect({ module: def.key, post: codes(post, 400).includes('CREATED_BY_MISMATCH'), put: codes(put, 400).includes('CREATED_BY_MISMATCH') })
+                .toEqual({ module: def.key, post: true, put: true });
+
+            const input = spec.components.schemas[`${def.schemaName}Input`];
+            const patch = spec.components.schemas[`${def.schemaName}Patch`];
+            expect(input.required).toEqual(expect.arrayContaining(['id', 'createdBy']));
+            expect(patch.required).toEqual(['createdBy']);
+            expect(post.requestBody.content['application/json'].example).toMatchObject({ id: def.example.id, createdBy: 'USR-001' });
         }
     });
 

@@ -1,10 +1,19 @@
 [
   {
-    "id": "INS-404",
+    "id": "665550444",
+    "name": "Beatriz",
+    "firstName": "Castro",
+    "lastName": "Campos",
+    "phone": "87771122",
+    "email": "beatriz@gmail.com",
+    "address": "San José, Desamparados",
     "policyNumber": "POL-99283",
-    "insuredName": "Beatriz Castro",
     "insurer": "INS",
     "premium": 35000,
-    "coverage": 15000000
+    "coverage": 15000000,
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

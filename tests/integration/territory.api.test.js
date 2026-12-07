@@ -30,10 +30,29 @@ test('GET /api/territory/hierarchy: provinces -> cantons -> districts', async ()
     expect([flat.provinces.length, flat.cantons.length, flat.districts.length]).toEqual([7, 84, 491]);
 });
 
-test('the hierarchy is the same one the login returns', async () => {
+test('the login no longer returns the territory nor the exchange rates', async () => {
     const request = require('supertest');
     const login = await request(app).post('/api/auth/login').send({ username: 'estudiante@utn.ac.cr', password: 'Password123!' });
-    expect((await api.get('/api/territory/hierarchy')).body.data).toEqual(login.body.data.catalogs.provinces);
+    expect(login.body.data.catalogs).toBeUndefined();
+});
+
+test('only the currency exchange module (Exch) returns the exchange rates in its catalog', async () => {
+    const rates = (await api.get('/api/currencies/rates')).body.data;
+    for (const path of ['exchanges']) {
+        const catalog = (await api.get(`/api/${path}/catalog`)).body.data;
+        expect({ path, exchangeRates: catalog.exchangeRates }).toEqual({ path, exchangeRates: rates });
+    }
+});
+
+test('modules without location or amounts in other currencies do not return them', async () => {
+    for (const path of ['appointments', 'vehicles', 'books', 'shipments', 'payroll', 'products', 'sinpe-transactions']) {
+        const catalog = (await api.get(`/api/${path}/catalog`)).body.data;
+        expect({ path, keys: Object.keys(catalog).filter(k => ['provinces', 'cantons', 'districts', 'exchangeRates'].includes(k)) })
+            .toEqual({ path, keys: [] });
+    }
+    // Ship and Pay return only their own tables
+    expect(Object.keys((await api.get('/api/payroll/catalog')).body.data)).toEqual(['positions', 'legalDeductions']);
+    expect(Object.keys((await api.get('/api/shipments/catalog')).body.data)).toEqual(['containerTypes', 'transportProducts']);
 });
 
 test('GET /api/currencies/rates -> tbl_tasas_cambio', async () => {
@@ -72,8 +91,16 @@ test.each([
 
 test('every location module catalog includes the same full territory (flat, for Room)', async () => {
     const hierarchy = flatten((await api.get('/api/territory/hierarchy')).body.data);
-    for (const path of ['clients', 'events', 'rentals', 'shipments', 'water-readings']) {
+    // section 2.2 of the specification: Cli, Rent, Eve, Wat
+    for (const path of ['clients', 'events', 'rentals', 'water-readings']) {
         const catalog = (await api.get(`/api/${path}/catalog`)).body.data;
         expect({ provinces: catalog.provinces, cantons: catalog.cantons, districts: catalog.districts }).toEqual(hierarchy);
+    }
+});
+
+test('location modules return the territory but no exchange rates (Rent included)', async () => {
+    for (const path of ['clients', 'events', 'rentals', 'water-readings']) {
+        const catalog = (await api.get(`/api/${path}/catalog`)).body.data;
+        expect({ path, exchangeRates: catalog.exchangeRates }).toEqual({ path, exchangeRates: undefined });
     }
 });

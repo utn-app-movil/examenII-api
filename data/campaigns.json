@@ -1,12 +1,22 @@
 [
   {
-    "id": "MAR-007",
+    "id": "221110022",
+    "name": "Valeria",
+    "firstName": "Gómez",
+    "lastName": "Navarro",
+    "phone": "84443322",
+    "email": "valeria@gmail.com",
+    "address": "San José, Curridabat",
     "campaignName": "Verano 2025",
     "channel": "Redes Sociales",
-    "budget": 2000,
-    "actualExpense": 1450,
+    "budget": 2000000,
+    "actualExpense": 1450000,
     "active": true,
-    "startDate": "2025-01-15",
-    "endDate": "2025-03-31"
+    "startDate": "2025-01-01",
+    "endDate": "2025-03-31",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

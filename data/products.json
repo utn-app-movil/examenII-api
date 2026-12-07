@@ -1,11 +1,24 @@
 [
   {
-    "id": "PRD-202",
-    "productCode": "7441000111",
-    "name": "Café Molido 500g",
-    "category": "Abarrotes",
-    "price": 3000,
-    "taxRate": 13,
-    "finalPrice": 3390
+    "id": "887770666",
+    "name": "Laura",
+    "firstName": "Morales",
+    "lastName": "Campos",
+    "phone": "82221100",
+    "email": "laura@tienda.com",
+    "address": "San José, Chepe Centro",
+    "orderNum": "ORD-5011",
+    "selectedProducts": [
+      "Producto A",
+      "Producto C"
+    ],
+    "quantity": 20,
+    "targetCompany": "Distribuidora Central",
+    "startDate": "2025-01-10 08:00",
+    "deliveryDate": "2025-01-20 17:00",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

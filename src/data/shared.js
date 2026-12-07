@@ -13,18 +13,18 @@ const currencies = [
 const RATES = { CRC: 1.0, USD: 515.50, EUR: 560.25 };
 const exchangeRates = currencies.map(({ code, name }) => ({ code, name, rate: RATES[code] }));
 
-/** tbl_categorias_prod (Inventario y Productos). */
-const productCategories = [
-    { id: 'CAT-01', name: 'Electrónica' },
-    { id: 'CAT-02', name: 'Abarrotes' },
-    { id: 'CAT-03', name: 'Bebidas' },
-    { id: 'CAT-04', name: 'Limpieza' },
-    { id: 'CAT-05', name: 'Oficina' },
-    { id: 'CAT-06', name: 'Hogar' }
+/** tbl_bancos (Cambio de divisas y Sinpe Móvil). */
+const banks = [
+    { code: 'BNCR', name: 'Banco Nacional' },
+    { code: 'BCR', name: 'Banco de Costa Rica' },
+    { code: 'BAC', name: 'BAC Credomatic' },
+    { code: 'BP', name: 'Banco Popular' },
+    { code: 'DAV', name: 'Davivienda' },
+    { code: 'PROM', name: 'Banco Promerica' }
 ];
 
 module.exports = {
     currencies,
     exchangeRates,
-    productCategories
+    banks
 };

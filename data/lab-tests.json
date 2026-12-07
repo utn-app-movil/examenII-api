@@ -1,9 +1,21 @@
 [
   {
-    "id": "ENS-88",
-    "testName": "Prueba de PH",
-    "sampleCode": "SMP-2025-A",
-    "resultValue": 7.35,
-    "approved": true
+    "id": "505550666",
+    "name": "Pedro",
+    "firstName": "Sánchez",
+    "lastName": "Vargas",
+    "phone": "83332211",
+    "email": "pedro@gmail.com",
+    "address": "Alajuela, Central",
+    "policyNum": "POL-99283",
+    "company": "INS",
+    "insuranceType": "Salud y Vida",
+    "premium": 35000,
+    "startDate": "2025-01-01",
+    "expirationDate": "2026-01-01",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

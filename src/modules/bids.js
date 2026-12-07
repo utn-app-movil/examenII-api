@@ -1,52 +1,51 @@
-const { text, optionalText } = require('./helpers');
+const { optionalText, text, personFields, personFilters } = require('./helpers');
 
 module.exports = {
     key: 'bids',
     path: 'bids',
     activity: 'Bid',
-    title: 'Subastas / Ofertas',
+    title: 'Subastas y ofertas',
     schemaName: 'Bid',
-    idPrefix: 'BID',
     label: { singular: 'oferta', plural: 'ofertas', gender: 'f' },
 
     fields: {
-        name: text('Nombre del oferente.'),
-        articleCode: text('Código del artículo (tbl_articulos).', { upper: true }),
-        description: optionalText('Descripción de la oferta.', { maxLength: 255 }),
-        bidAmount: { type: 'number', required: true, gt: 0, description: 'Monto ofertado.' },
-        awarded: { type: 'boolean', default: false, description: 'Oferta adjudicada.' },
-        bidDateTime: { type: 'datetime', required: true, description: 'Fecha y hora de la oferta (YYYY-MM-DD HH:mm), menor o igual a la actual.' }
+        ...personFields('del oferente'),
+        articleCode: text('Código del artículo (spnArticleCode, tbl_articulos).', { upper: true }),
+        description: optionalText('Descripción u observaciones (txtDescription).', { maxLength: 255 }),
+        bidAmount: { type: 'number', required: true, gt: 0, description: 'Monto ofertado (txtBidAmount).' },
+        awarded: { type: 'boolean', default: false, description: 'Estado de adjudicación (chkAwarded).' },
+        bidDateTime: { type: 'datetime', required: true, description: 'Fecha y hora de la oferta (txtDateTime, YYYY-MM-DD HH:mm), menor o igual a la actual.' }
     },
 
     catalog: {
         articles: {
             table: 'tbl_articulos',
-            description: 'Artículos en subasta con su precio base.',
+            description: 'Artículos en subasta con su precio base (colones).',
             data: [
-                { code: 'ART-001', name: 'Reloj antiguo de bolsillo', basePrice: 50.00 },
-                { code: 'ART-002', name: 'Consola retro de videojuegos', basePrice: 100.00 },
-                { code: 'ART-003', name: 'Guitarra acústica firmada', basePrice: 200.00 },
-                { code: 'ART-004', name: 'Pintura al óleo original', basePrice: 500.00 },
-                { code: 'ART-005', name: 'Colección de monedas', basePrice: 80.00 }
+                { code: 'ART-001', name: 'Reloj antiguo de bolsillo', basePrice: 50000.00 },
+                { code: 'ART-002', name: 'Consola retro de videojuegos', basePrice: 100000.00 },
+                { code: 'ART-003', name: 'Guitarra acústica firmada', basePrice: 200000.00 },
+                { code: 'ART-004', name: 'Pintura al óleo original', basePrice: 500000.00 },
+                { code: 'ART-005', name: 'Colección de monedas', basePrice: 80000.00 }
             ]
         },
         minimumIncrements: {
             table: 'tbl_incremento_minimo',
             description: 'Incremento mínimo sobre la oferta máxima previa, por artículo.',
             data: [
-                { articleCode: 'ART-001', minIncrement: 5.00 },
-                { articleCode: 'ART-002', minIncrement: 10.00 },
-                { articleCode: 'ART-003', minIncrement: 10.00 },
-                { articleCode: 'ART-004', minIncrement: 25.00 },
-                { articleCode: 'ART-005', minIncrement: 5.00 }
+                { articleCode: 'ART-001', minIncrement: 5000.00 },
+                { articleCode: 'ART-002', minIncrement: 10000.00 },
+                { articleCode: 'ART-003', minIncrement: 10000.00 },
+                { articleCode: 'ART-004', minIncrement: 25000.00 },
+                { articleCode: 'ART-005', minIncrement: 5000.00 }
             ]
         }
     },
 
     filters: {
+        ...personFilters(),
         articleCode: { field: 'articleCode', op: 'eq', description: 'Código de artículo.' },
-        awarded: { field: 'awarded', op: 'bool', description: 'Estado adjudicado.' },
-        name: { field: 'name', op: 'contains', description: 'Nombre del oferente (contiene).' }
+        awarded: { field: 'awarded', op: 'bool', description: 'Estado adjudicado.' }
     },
 
     sort: [['bidDateTime', 'desc']],
@@ -54,7 +53,7 @@ module.exports = {
     businessRules: [
         ['articleCode debe existir en tbl_articulos.', 'ARTICLE_NOT_FOUND'],
         ['bidDateTime debe ser menor o igual a la fecha y hora actual.', 'BID_DATE_IN_FUTURE'],
-        ['Si ya hay ofertas para el artículo, bidAmount debe ser estrictamente mayor que la oferta máxima previa y superarla al menos en el incremento mínimo (tbl_incremento_minimo).', 'BID_AMOUNT_TOO_LOW'],
+        ['bidAmount debe ser mayor que la oferta máxima previa del artículo, al menos por el incremento mínimo (tbl_incremento_minimo).', 'BID_AMOUNT_TOO_LOW'],
         ['La primera oferta de un artículo debe ser al menos su precio base.', 'BID_BELOW_BASE_PRICE'],
         ['Solo una oferta por artículo puede estar adjudicada.', 'ARTICLE_ALREADY_AWARDED', 409]
     ],
@@ -74,27 +73,31 @@ module.exports = {
 
             if (previousBids.length) {
                 const max = Math.max(...previousBids.map(bid => bid.bidAmount));
-                const increment = ctx.catalog.minimumIncrements.find(i => i.articleCode === article.code)?.minIncrement ?? 0;
-                if (e.bidAmount <= max || e.bidAmount < max + increment) {
-                    ctx.fail('BID_AMOUNT_TOO_LOW',
-                        `La oferta debe ser mayor que la oferta máxima actual (${max}) en al menos ${increment}.`);
+                const { minIncrement } = ctx.catalog.minimumIncrements.find(i => i.articleCode === article.code);
+                if (e.bidAmount < max + minIncrement) {
+                    ctx.fail('BID_AMOUNT_TOO_LOW', `La oferta debe ser al menos ${max + minIncrement} (máxima ${max} + incremento ${minIncrement}).`);
                 }
             } else if (e.bidAmount < article.basePrice) {
-                ctx.fail('BID_BELOW_BASE_PRICE', `La oferta debe ser al menos el precio base del artículo (${article.basePrice}).`);
+                ctx.fail('BID_BELOW_BASE_PRICE', `La primera oferta debe ser al menos el precio base (${article.basePrice}).`);
             }
         }
 
         if (e.awarded && ctx.others.some(bid => bid.articleCode === article.code && bid.awarded)) {
-            ctx.fail('ARTICLE_ALREADY_AWARDED', 'El artículo ya tiene una oferta adjudicada.', 409);
+            ctx.fail('ARTICLE_ALREADY_AWARDED', `El artículo ${article.code} ya tiene una oferta adjudicada.`, 409);
         }
     },
 
     example: {
-        id: 'BID-101',
-        name: 'María Fernández',
+        id: '202220333',
+        name: 'María',
+        firstName: 'Fernández',
+        lastName: 'Soto',
+        phone: '87654321',
+        email: 'maria@gmail.com',
+        address: 'Cartago, Paraíso',
         articleCode: 'ART-002',
         description: 'Oferta por consola retro',
-        bidAmount: 150.00,
+        bidAmount: 150000.00,
         awarded: false,
         bidDateTime: '2025-03-20 14:00'
     }

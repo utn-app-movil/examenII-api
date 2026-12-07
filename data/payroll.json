@@ -1,11 +1,20 @@
 [
   {
-    "id": "PAY-801",
-    "employeeName": "Esteban Vargas",
+    "id": "554440333",
+    "name": "Esteban",
+    "firstName": "Vargas",
+    "lastName": "Solano",
+    "phone": "88889900",
+    "email": "esteban.vargas@empresa.com",
+    "address": "Cartago, Tres Ríos",
     "position": "Desarrollador Senior",
     "grossSalary": 1200000,
     "extraHours": 5,
     "deductions": 128040,
-    "netSalary": 1121960
+    "netSalary": 1121960,
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

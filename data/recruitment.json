@@ -1,11 +1,19 @@
 [
   {
-    "id": "REC-050",
-    "applicantName": "Kevin Morales",
+    "id": "998880777",
+    "applicantName": "Kevin",
+    "firstName": "Morales",
+    "lastName": "Araya",
+    "phone": "81119988",
     "email": "kevin@gmail.com",
+    "address": "Cartago, Paraíso",
     "position": "Analista de Datos",
+    "academicDegree": "Licenciatura",
     "expYears": 4,
     "status": "Entrevistado",
-    "academicDegree": "Licenciatura"
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

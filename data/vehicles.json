@@ -1,9 +1,22 @@
 [
   {
-    "id": "VEH-606",
-    "licensePlate": "CL-154920",
-    "brand": "Toyota",
-    "fuelType": "Diésel",
-    "passengerCapacity": 5
+    "id": "765550666",
+    "name": "Carlos",
+    "firstName": "Jiménez",
+    "lastName": "Pérez",
+    "phone": "83332200",
+    "email": "carlos.j@gmail.com",
+    "address": "Heredia, Barva",
+    "vehicleId": "VEH-2024-A",
+    "rangeKm": 350,
+    "initialBattery": 15,
+    "finalBattery": 100,
+    "brand": "BYD",
+    "vehicleType": "SUV Eléctrico",
+    "chargeDate": "2025-01-10 10:00",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

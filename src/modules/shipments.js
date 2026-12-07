@@ -1,95 +1,107 @@
-const { text, territoryCatalogs, resolveLocation, RULE } = require('./helpers');
-const { round2 } = require('../utils/numberUtils');
-
-const STATUSES = ['Pendiente', 'En tránsito', 'Entregado', 'Devuelto'];
+const { text, personFields, personFilters } = require('./helpers');
 
 module.exports = {
     key: 'shipments',
     path: 'shipments',
     activity: 'Ship',
-    title: 'Envíos y paquetes',
-    schemaName: 'Shipment',
-    idPrefix: 'SHP',
-    label: { singular: 'envío', plural: 'envíos', gender: 'm' },
+    title: 'Envíos de contenedores',
+    schemaName: 'ContainerShipment',
+    label: { singular: 'embarque', plural: 'embarques', gender: 'm' },
 
     fields: {
-        trackingNumber: text('Número de guía, único.', { upper: true }),
-        recipient: text('Destinatario.'),
-        province: text('Provincia de destino (tbl_provincias).'),
-        canton: text('Cantón de destino (tbl_cantones).'),
-        district: text('Distrito de destino (tbl_distritos).'),
-        weightKg: { type: 'number', required: true, gt: 0, description: 'Peso en kg (> 0).' },
-        status: { type: 'string', required: false, default: 'Pendiente', enum: STATUSES, description: 'Estado del envío.' },
-        shippingCost: { type: 'number', computed: true, description: 'tarifaBase + weightKg * costoKgExtra de la provincia (tbl_tarifas_envio).' }
+        ...personFields('del registrador', { addressLabel: 'Dirección de origen (txtAddress).' }),
+        containerNum: { type: 'string', required: true, upper: true, pattern: /^CONT-\d{4,8}$/, patternMessage: 'Formato CONT-NNNNNN, p. ej. CONT-884920.', description: 'Número único del contenedor (txtContainerNum).' },
+        containerType: text('Tipo de contenedor (spnContainerType, tbl_tipos_contenedor).'),
+        temp: { type: 'number', required: true, description: 'Temperatura en °C (txtTemp); dentro del rango del tipo de contenedor.' },
+        weight: { type: 'number', required: true, gt: 0, description: 'Peso en kg (txtWeight); no puede superar la carga máxima del contenedor.' },
+        product: text('Producto transportado (spnProduct, tbl_productos_transporte).'),
+        dateTime: { type: 'datetime', required: true, description: 'Fecha y hora de despacho (txtDateTime, YYYY-MM-DD HH:mm).' }
     },
 
     catalog: {
-        ...territoryCatalogs,
-        shippingRates: {
-            table: 'tbl_tarifas_envio',
-            description: 'Tarifa base y costo por kg por provincia de destino.',
+        containerTypes: {
+            table: 'tbl_tipos_contenedor',
+            description: 'Tipos de contenedor con su rango de temperatura (°C) y carga máxima (kg).',
             data: [
-                { province: 'San José', baseRate: 2000.00, extraKgRate: 400.00 },
-                { province: 'Alajuela', baseRate: 2200.00, extraKgRate: 450.00 },
-                { province: 'Cartago', baseRate: 2200.00, extraKgRate: 450.00 },
-                { province: 'Heredia', baseRate: 2100.00, extraKgRate: 400.00 },
-                { province: 'Guanacaste', baseRate: 2800.00, extraKgRate: 500.00 },
-                { province: 'Puntarenas', baseRate: 2900.00, extraKgRate: 500.00 },
-                { province: 'Limón', baseRate: 3000.00, extraKgRate: 550.00 }
+                { id: 'TCO-01', name: 'Seco 20ft', refrigerated: false, minTemp: -10, maxTemp: 45, maxWeightKg: 28000 },
+                { id: 'TCO-02', name: 'Seco 40ft', refrigerated: false, minTemp: -10, maxTemp: 45, maxWeightKg: 26500 },
+                { id: 'TCO-03', name: 'Refrigerado 20ft', refrigerated: true, minTemp: -30, maxTemp: 30, maxWeightKg: 27000 },
+                { id: 'TCO-04', name: 'Refrigerado 40ft', refrigerated: true, minTemp: -30, maxTemp: 30, maxWeightKg: 29000 },
+                { id: 'TCO-05', name: 'Open Top 40ft', refrigerated: false, minTemp: -10, maxTemp: 45, maxWeightKg: 26000 }
             ]
         },
-        shipmentStatuses: {
-            table: 'tbl_estados_envio',
-            description: 'Estados posibles de un envío (valores de status).',
-            data: STATUSES.map((name, i) => ({ id: i + 1, name }))
+        transportProducts: {
+            table: 'tbl_productos_transporte',
+            description: 'Productos transportados; requiresRefrigeration exige un contenedor refrigerado.',
+            data: [
+                { id: 'PTR-01', name: 'Mariscos Frescos', requiresRefrigeration: true },
+                { id: 'PTR-02', name: 'Banano', requiresRefrigeration: true },
+                { id: 'PTR-03', name: 'Piña', requiresRefrigeration: true },
+                { id: 'PTR-04', name: 'Café en Grano', requiresRefrigeration: false },
+                { id: 'PTR-05', name: 'Dispositivos Médicos', requiresRefrigeration: false },
+                { id: 'PTR-06', name: 'Textiles', requiresRefrigeration: false }
+            ]
         }
     },
 
     filters: {
-        province: { field: 'province', op: 'eq', description: 'Provincia de destino.' },
-        canton: { field: 'canton', op: 'eq', description: 'Cantón.' },
-        district: { field: 'district', op: 'eq', description: 'Distrito.' },
-        status: { field: 'status', op: 'eq', description: 'Estado.' },
-        recipient: { field: 'recipient', op: 'contains', description: 'Destinatario (contiene).' }
+        ...personFilters(),
+        containerNum: { field: 'containerNum', op: 'eq', description: 'Número de contenedor.' },
+        containerType: { field: 'containerType', op: 'eq', description: 'Tipo de contenedor.' },
+        product: { field: 'product', op: 'eq', description: 'Producto transportado.' },
+        date: { field: 'dateTime', op: 'date', description: 'Día de despacho (YYYY-MM-DD).' }
     },
 
-    sort: [['trackingNumber', 'asc']],
+    sort: [['dateTime', 'desc']],
 
     unique: [
-        { fields: ['trackingNumber'], code: 'TRACKING_NUMBER_DUPLICATE', message: 'Ya existe un envío con ese número de guía.' }
+        { fields: ['containerNum'], code: 'CONTAINER_NUMBER_DUPLICATE', message: 'Ya existe un embarque con ese número de contenedor.' }
     ],
 
     businessRules: [
-        RULE.province,
-        RULE.canton,
-        RULE.district,
-        ['Debe existir una tarifa para la provincia (tbl_tarifas_envio).', 'SHIPPING_RATE_NOT_FOUND'],
-        ['trackingNumber es único.', 'TRACKING_NUMBER_DUPLICATE', 409],
-        ['shippingCost = baseRate + weightKg * extraKgRate (calculado).', null]
+        ['containerType debe existir en tbl_tipos_contenedor.', 'CONTAINER_TYPE_NOT_FOUND'],
+        ['product debe existir en tbl_productos_transporte.', 'PRODUCT_NOT_FOUND'],
+        ['Un producto que requiere refrigeración debe ir en un contenedor refrigerado.', 'REFRIGERATION_REQUIRED'],
+        ['temp debe estar entre minTemp y maxTemp del tipo de contenedor.', 'TEMPERATURE_OUT_OF_RANGE'],
+        ['weight no puede superar maxWeightKg del tipo de contenedor.', 'WEIGHT_LIMIT_EXCEEDED'],
+        ['containerNum es único.', 'CONTAINER_NUMBER_DUPLICATE', 409]
     ],
 
     rules(e, ctx) {
-        resolveLocation(e, ctx, { canton: true, district: true });
+        const type = ctx.lookup('containerTypes', e.containerType, {
+            code: 'CONTAINER_TYPE_NOT_FOUND', message: `El tipo de contenedor '${e.containerType}' no existe.`
+        });
+        e.containerType = type.name;
 
-        if (!ctx.catalog.shippingRates.some(r => r.province === e.province)) {
-            ctx.fail('SHIPPING_RATE_NOT_FOUND', `No hay tarifa de envío para ${e.province}.`);
+        const product = ctx.lookup('transportProducts', e.product, {
+            code: 'PRODUCT_NOT_FOUND', message: `El producto '${e.product}' no existe.`
+        });
+        e.product = product.name;
+
+        if (product.requiresRefrigeration && !type.refrigerated) {
+            ctx.fail('REFRIGERATION_REQUIRED', `${product.name} requiere un contenedor refrigerado.`);
+        }
+        if (e.temp < type.minTemp || e.temp > type.maxTemp) {
+            ctx.fail('TEMPERATURE_OUT_OF_RANGE', `La temperatura de un contenedor ${type.name} debe estar entre ${type.minTemp} y ${type.maxTemp} °C.`);
+        }
+        if (e.weight > type.maxWeightKg) {
+            ctx.fail('WEIGHT_LIMIT_EXCEEDED', `El peso supera la carga máxima del contenedor ${type.name} (${type.maxWeightKg} kg).`);
         }
     },
 
-    compute(e, ctx) {
-        const rate = ctx.catalog.shippingRates.find(r => r.province === e.province);
-        e.shippingCost = round2(rate.baseRate + e.weightKg * rate.extraKgRate);
-    },
-
     example: {
-        id: 'SHP-990',
-        trackingNumber: 'CR-884920',
-        recipient: 'Gabriel Solano',
-        province: 'Puntarenas',
-        canton: 'Puntarenas',
-        district: 'Chacarita',
-        weightKg: 3.2,
-        status: 'En tránsito',
-        shippingCost: 4500.00
+        id: '321110222',
+        name: 'Gabriel',
+        firstName: 'Solano',
+        lastName: 'Pérez',
+        phone: '85551122',
+        email: 'gabriel@gmail.com',
+        address: 'Puntarenas, Chacarita',
+        containerNum: 'CONT-884920',
+        containerType: 'Refrigerado 40ft',
+        temp: 2.5,
+        weight: 1500.0,
+        product: 'Mariscos Frescos',
+        dateTime: '2025-03-29 10:00'
     }
 };

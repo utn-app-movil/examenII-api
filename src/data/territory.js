@@ -128,7 +128,7 @@ HIERARCHY.forEach(([provinceName, cantonList], p) => {
 
 /**
  * Nested view (province -> cantons -> districts), the shape used by the login
- * response (catalogs.provinces) and GET /api/territory/hierarchy.
+ * GET /api/territory/hierarchy.
  */
 const hierarchy = provinces.map(province => ({
     id: province.id,

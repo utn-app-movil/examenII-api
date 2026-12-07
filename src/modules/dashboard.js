@@ -1,14 +1,5 @@
-const { text, optionalText } = require('./helpers');
+const { personFields, personFilters } = require('./helpers');
 const { currentYear } = require('../utils/dateUtils');
-
-/** The active fiscal year is the current calendar year. */
-function fiscalYears() {
-    const year = currentYear();
-    return [
-        { year: year - 1, startDate: `${year - 1}-01-01`, endDate: `${year - 1}-12-31`, active: false },
-        { year, startDate: `${year}-01-01`, endDate: `${year}-12-31`, active: true }
-    ];
-}
 
 module.exports = {
     key: 'dashboard',
@@ -16,73 +7,69 @@ module.exports = {
     activity: 'Dash',
     title: 'Dashboard de contribuciones',
     schemaName: 'Contribution',
-    idPrefix: 'DASH',
-    label: { singular: 'contribución', plural: 'contribuciones', gender: 'f' },
+    label: { singular: 'aporte', plural: 'aportes', gender: 'm' },
 
     fields: {
-        name: text('Nombre de la persona.'),
-        contributionsTotal: { type: 'number', required: true, min: 0, description: 'Total aportado en el período.' },
-        month: { type: 'integer', required: true, min: 1, max: 12, description: 'Mes (1-12).' },
-        year: { type: 'integer', required: true, description: 'Año; debe ser el año fiscal activo (tbl_ano_fiscal).' },
-        contributionType: optionalText('Tipo de aporte (tbl_tipos_aporte).')
+        ...personFields('del contribuyente'),
+        contributionsTotal: { type: 'number', required: true, gt: 0, description: 'Monto acumulado de contribuciones (txtContributionsTotal).' },
+        month: { type: 'integer', required: true, min: 1, max: 12, description: 'Mes del aporte, 1-12 (txtMonth).' },
+        year: { type: 'integer', required: true, description: 'Año fiscal (txtYear); debe ser el año fiscal activo (tbl_ano_fiscal).' }
     },
 
     catalog: {
         contributionTypes: {
             table: 'tbl_tipos_aporte',
-            description: 'Tipos de aporte.',
+            description: 'Tipos de aporte (DropdownList).',
             data: [
-                { id: 'APO-01', name: 'Ordinario' },
-                { id: 'APO-02', name: 'Extraordinario' },
-                { id: 'APO-03', name: 'Voluntario' },
-                { id: 'APO-04', name: 'Patronal' }
+                { id: 'TAP-01', name: 'Ordinario' },
+                { id: 'TAP-02', name: 'Extraordinario' },
+                { id: 'TAP-03', name: 'Voluntario' }
             ]
         },
         fiscalYears: {
             table: 'tbl_ano_fiscal',
-            description: 'Años fiscales; el que tiene active = true es el vigente (año calendario actual).',
-            data: fiscalYears
+            description: 'Años fiscales; solo uno tiene active = true (el año actual).',
+            data: () => {
+                const year = currentYear();
+                return [
+                    { year: year - 1, active: false },
+                    { year, active: true }
+                ];
+            }
         }
     },
 
     filters: {
+        ...personFilters(),
+        year: { field: 'year', op: 'int', description: 'Año fiscal.' },
         month: { field: 'month', op: 'int', description: 'Mes (1-12).' },
-        year: { field: 'year', op: 'int', description: 'Año.' },
-        name: { field: 'name', op: 'contains', description: 'Nombre de la persona (contiene).' }
+        minTotal: { field: 'contributionsTotal', op: 'gte', description: 'Monto mínimo.' }
     },
 
-    sort: [['year', 'desc'], ['month', 'desc'], ['name', 'asc']],
-
-    unique: [
-        { fields: ['name', 'month', 'year'], code: 'CONTRIBUTION_DUPLICATE', message: 'La persona ya tiene una contribución registrada en ese mes y año.' }
-    ],
+    sort: [['year', 'desc'], ['month', 'desc']],
 
     businessRules: [
         ['month debe estar entre 1 y 12.', 'VALIDATION_ERROR'],
-        ['year debe ser el año fiscal activo de tbl_ano_fiscal (se valida al crear o al cambiarlo).', 'FISCAL_YEAR_NOT_ACTIVE'],
-        ['contributionType, si se envía, debe existir en tbl_tipos_aporte.', 'CONTRIBUTION_TYPE_NOT_FOUND'],
-        ['Combinación única de persona + mes + año.', 'CONTRIBUTION_DUPLICATE', 409]
+        ['year debe coincidir con el año fiscal activo de tbl_ano_fiscal (se valida al crear o al cambiarlo).', 'FISCAL_YEAR_NOT_ACTIVE']
     ],
 
     rules(e, ctx) {
-        const active = ctx.catalog.fiscalYears.find(y => y.active);
+        const active = ctx.catalog.fiscalYears.find(f => f.active);
         if (ctx.changed('year') && e.year !== active.year) {
-            ctx.fail('FISCAL_YEAR_NOT_ACTIVE', `El año debe ser el año fiscal activo (${active.year}).`);
-        }
-
-        if (e.contributionType !== null) {
-            e.contributionType = ctx.lookup('contributionTypes', e.contributionType, {
-                code: 'CONTRIBUTION_TYPE_NOT_FOUND', message: `El tipo de aporte '${e.contributionType}' no existe.`
-            }).name;
+            ctx.fail('FISCAL_YEAR_NOT_ACTIVE', `El año ${e.year} no es el año fiscal activo (${active.year}).`);
         }
     },
 
     example: {
-        id: 'DASH-005',
-        name: 'Laura Gómez',
-        contributionsTotal: 450.00,
+        id: '404440555',
+        name: 'Laura',
+        firstName: 'Gómez',
+        lastName: 'Araya',
+        phone: '88776655',
+        email: 'laura@gmail.com',
+        address: 'Heredia, Belén',
+        contributionsTotal: 450000.00,
         month: 3,
-        year: 2025,
-        contributionType: 'Ordinario'
+        year: 2025
     }
 };

@@ -1,13 +1,21 @@
 [
   {
-    "id": "SHP-990",
-    "trackingNumber": "CR-884920",
-    "recipient": "Gabriel Solano",
-    "province": "Puntarenas",
-    "canton": "Puntarenas",
-    "district": "Chacarita",
-    "weightKg": 3.2,
-    "status": "En tránsito",
-    "shippingCost": 4500
+    "id": "321110222",
+    "name": "Gabriel",
+    "firstName": "Solano",
+    "lastName": "Pérez",
+    "phone": "85551122",
+    "email": "gabriel@gmail.com",
+    "address": "Puntarenas, Chacarita",
+    "containerNum": "CONT-884920",
+    "containerType": "Refrigerado 40ft",
+    "temp": 2.5,
+    "weight": 1500,
+    "product": "Mariscos Frescos",
+    "dateTime": "2025-03-29 10:00",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

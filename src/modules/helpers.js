@@ -44,6 +44,53 @@ const exchangeRatesCatalog = {
 const text = (description, extra = {}) => ({ type: 'string', required: true, maxLength: 150, description, ...extra });
 const optionalText = (description, extra = {}) => ({ type: 'string', required: false, maxLength: 150, description, ...extra });
 
+/** Cédula / identification: 9 to 12 digits (national id, DIMEX), without dashes. */
+const ID_PATTERN = /^\d{9,12}$/;
+const PHONE_PATTERN = /^\d{8}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Phone of 8 digits (Costa Rica). */
+const phone = description => ({
+    type: 'string', required: true, pattern: PHONE_PATTERN, patternMessage: 'Debe tener 8 dígitos, sin guiones.', description
+});
+
+/**
+ * Person attributes shared by the 27 modules (section 4 of the specification):
+ * id (cédula, also the record id), name, firstName, lastName, phone, email, address.
+ *
+ * @param {string} role       who the person is, e.g. 'del paciente'
+ * @param {object} [options]  nameField ('name' | 'applicantName' | ...), phoneField ('phone' | 'originPhone')
+ */
+function personFields(role, { nameField = 'name', phoneField = 'phone', phoneLabel = 'Teléfono (txtPhone).', addressLabel = 'Dirección (txtAddress).' } = {}) {
+    return {
+        id: {
+            type: 'string',
+            required: true,
+            pattern: ID_PATTERN,
+            patternMessage: 'Debe tener de 9 a 12 dígitos, sin guiones.',
+            description: `Cédula / identificación ${role} (txtId). Es el id del registro: se envía al crear y no cambia.`
+        },
+        [nameField]: text(`Nombre ${role} (txtName).`, { maxLength: 100 }),
+        firstName: text('Primer apellido (txtFirstName).', { maxLength: 60 }),
+        lastName: text('Segundo apellido (txtLastName).', { maxLength: 60 }),
+        [phoneField]: phone(phoneLabel),
+        email: {
+            type: 'string', required: true, maxLength: 120, lower: true,
+            pattern: EMAIL_PATTERN, patternMessage: 'Correo electrónico inválido.',
+            description: 'Correo electrónico (txtEmail); se guarda en minúscula.'
+        },
+        address: text(addressLabel, { maxLength: 255 })
+    };
+}
+
+/** Filters on the person fields. */
+function personFilters(nameField = 'name') {
+    return {
+        [nameField]: { field: nameField, op: 'contains', description: 'Nombre (contiene).' },
+        firstName: { field: 'firstName', op: 'contains', description: 'Primer apellido (contiene).' }
+    };
+}
+
 /* ---------- rules ---------- */
 
 const RULE = {
@@ -86,6 +133,11 @@ module.exports = {
     exchangeRatesCatalog,
     text,
     optionalText,
+    phone,
+    personFields,
+    personFilters,
+    ID_PATTERN,
+    PHONE_PATTERN,
     resolveLocation,
     RULE
 };

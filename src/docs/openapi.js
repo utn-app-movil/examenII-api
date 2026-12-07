@@ -13,9 +13,26 @@ const authService = require('../services/authService');
 const territoryService = require('../services/territoryService');
 const { successMessages } = require('../controllers/crudController');
 const { HTTP_ERRORS, errorBody } = require('../utils/httpErrors');
+const { filtersOf, CREATED_BY_FIELD, requestUser } = require('../services/audit');
+
+/** Audit values used in the response examples. */
+const CREATED_AUDIT = { createdBy: 'USR-001', createdAt: '2025-03-01 09:15:00', updatedBy: null, updatedAt: null };
+const UPDATED_AUDIT = { ...CREATED_AUDIT, updatedBy: 'USR-002', updatedAt: '2025-03-05 16:40:12' };
+const created = def => ({ ...def.example, ...CREATED_AUDIT });
+const updated = def => ({ ...def.example, ...UPDATED_AUDIT });
+
+/** createdAt / updatedAt format: YYYY-MM-DD HH:mm:ss. */
+const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.source;
+
+/** Read-only audit properties added to every module entity. */
+const AUDIT_PROPERTIES = {
+    createdBy: { type: 'string', nullable: true, readOnly: true, description: 'Id del usuario que creó el registro (el createdBy enviado en el POST = usuario del token, p. ej. USR-001); SYSTEM para datos iniciales. No cambia en los PUT.', example: 'USR-001' },
+    createdAt: { type: 'string', nullable: true, readOnly: true, pattern: TIMESTAMP_PATTERN, description: 'Fecha y hora de creación (YYYY-MM-DD HH:mm:ss).', example: '2025-03-01 09:15:00' },
+    updatedBy: { type: 'string', nullable: true, readOnly: true, description: 'Id del usuario de la última actualización (el createdBy enviado en el PUT); null si nunca se actualizó.', example: 'USR-002' },
+    updatedAt: { type: 'string', nullable: true, readOnly: true, pattern: TIMESTAMP_PATTERN, description: 'Fecha y hora de la última actualización (YYYY-MM-DD HH:mm:ss); null si nunca se actualizó.', example: '2025-03-05 16:40:12' }
+};
 
 const { filterType, parseFilterValue } = CrudService;
-const { sessionCatalogs } = authService;
 const pkg = require('../../package.json');
 
 const ref = name => ({ $ref: `#/components/schemas/${name}` });
@@ -33,7 +50,9 @@ const COMMON_CODES = [
     'RECORD_UPDATED',
     'RECORD_DELETED',
     'RECORD_NOT_FOUND',
+    'RECORD_ALREADY_EXISTS',
     'VALIDATION_ERROR',
+    'CREATED_BY_MISMATCH',
     'INVALID_FILTER',
     'INVALID_JSON',
     'INVALID_CREDENTIALS',
@@ -127,49 +146,52 @@ function fieldSchema(def) {
 }
 
 function entitySchema(def) {
-    const properties = {
-        id: { type: 'string', readOnly: true, description: `Asignado por el servidor (${def.idPrefix}-001, ${def.idPrefix}-002...). Nunca se reutiliza.`, example: def.example.id }
-    };
+    const properties = {};
 
     for (const [name, field] of Object.entries(def.fields)) {
         properties[name] = fieldSchema(field);
         const nullable = field.computed ? !!field.nullable : !field.required;
         if (nullable) properties[name].nullable = true;
     }
+    Object.assign(properties, structuredClone(AUDIT_PROPERTIES));
 
     return {
         type: 'object',
-        description: `${def.title} (${def.activity}). Todas las propiedades se devuelven siempre (null si no aplica).`,
+        description: `${def.title} (${def.activity}). id es la cédula de la persona. Todas las propiedades se devuelven siempre (null si no aplica). createdBy / createdAt / updatedBy / updatedAt son de auditoría.`,
         required: Object.keys(properties),
         properties,
-        example: def.example
+        example: created(def)
     };
 }
 
 const writable = def => Object.entries(def.fields).filter(([, field]) => !field.computed);
 
+/** Body of POST / PUT: the JSON of the specification (fields + createdBy of the logged-in user). */
 function inputExample(def) {
-    return Object.fromEntries(writable(def).map(([name]) => [name, def.example[name] ?? null])
+    const values = Object.fromEntries(writable(def).map(([name]) => [name, def.example[name] ?? null])
         .filter(([, value]) => value !== null));
+    return { ...values, createdBy: 'USR-001' };
 }
 
 function inputSchema(def, partial) {
     const properties = Object.fromEntries(writable(def).map(([name, field]) => {
         const schema = fieldSchema(field);
         if (!field.required) schema.nullable = true;
+        if (partial && name === 'id') schema.description = 'Se ignora: el id es el de la URL (la cédula no cambia).';
         return [name, schema];
     }));
+    properties.createdBy = { ...fieldSchema(CREATED_BY_FIELD), example: 'USR-001' };
 
     const schema = {
         type: 'object',
         description: partial
-            ? 'Cuerpo de PUT: completo o parcial; los campos omitidos conservan su valor. id y campos calculados se ignoran.'
-            : 'Cuerpo de POST. id y campos calculados se ignoran si se envían.',
+            ? 'Cuerpo de PUT: completo o parcial; los campos omitidos conservan su valor. createdBy (usuario logueado) es obligatorio y queda como updatedBy. id y campos calculados se ignoran.'
+            : 'Cuerpo de POST: id es la cédula de la persona (txtId); createdBy es el usuario logueado (obligatorio). Los campos calculados se ignoran si se envían.',
         properties
     };
 
     const required = writable(def).filter(([, field]) => field.required).map(([name]) => name);
-    if (!partial && required.length) schema.required = required;
+    schema.required = partial ? ['createdBy'] : [...required, 'createdBy'];
 
     return schema;
 }
@@ -241,12 +263,10 @@ function moduleOperations(def) {
     const id = def.key.replace(/-(\w)/g, (m, c) => c.toUpperCase());
     const tag = `${def.activity} - ${def.title}`;
     const rules = rulesMarkdown(def);
-    const conflicts = (def.unique || []).length > 0
-        || (def.businessRules || []).some(rule => rule[2] === 409);
 
     const idParam = {
         name: 'id', in: 'path', required: true,
-        description: `Id del registro, p. ej. ${def.example.id}.`,
+        description: `Cédula de la persona (id del registro), p. ej. ${def.example.id}.`,
         schema: { type: 'string' }
     };
 
@@ -256,13 +276,14 @@ function moduleOperations(def) {
     const rulesOf = status => (def.businessRules || [])
         .filter(([, code, ruleStatus]) => code && code !== 'VALIDATION_ERROR' && (ruleStatus || 400) === status);
 
-    const validation = thrown(() => validateOrThrow(def.fields, {}));
+    const validation = thrown(() => validateOrThrow({ ...def.fields, createdBy: CREATED_BY_FIELD }, {}));
     const badRequest = errorContent(
         'Datos inválidos o regla de negocio incumplida. `VALIDATION_ERROR` trae en `data` la lista `[{ field, message }]`; '
         + 'los demás códigos traen `data: null`. En las reglas de negocio el mensaje real incluye los valores de la solicitud.',
         [
             ['Campos requeridos o con formato inválido', validation],
             ['El cuerpo no es un objeto JSON', thrown(() => validateOrThrow(def.fields, []))],
+            ['createdBy no es el usuario de la sesión', thrown(() => requestUser('USR-002', { sub: 'USR-001' }))],
             generic('JSON mal formado', 'INVALID_JSON'),
             ...rulesOf(400).map(([rule, code]) => [rule, ruleBody(code, rule)])
         ]
@@ -271,19 +292,20 @@ function moduleOperations(def) {
         ...(def.unique || []).map(u => [`Valor duplicado: ${u.fields.join(' + ')}`, { data: null, responseCode: u.code, message: u.message }]),
         ...rulesOf(409).map(([rule, code]) => [rule, ruleBody(code, rule)])
     ];
+    const alreadyExists = ['La cédula (id) ya está registrada', thrown(() => { throw service.alreadyExists(def.example.id); })];
     const notFound = errorContent('No existe un registro con ese id (`RECORD_NOT_FOUND`).', [
-        ['Id inexistente', thrown(() => { throw service.notFound(`${def.idPrefix}-999`); })]
+        ['Id inexistente', thrown(() => { throw service.notFound('999999999'); })]
     ]);
     const idBadRequest = errorContent('La URL contiene caracteres mal codificados (`INVALID_URL`).', [INVALID_URL_ITEM]);
     const bodyErrors = { 413: responseRef('PayloadTooLarge'), 415: responseRef('UnsupportedMediaType') };
-    const writeErrors = {
+    const writeErrors = conflicts => ({
         400: badRequest,
-        ...(conflicts ? { 409: errorContent('Duplicado o conflicto con otro registro.', conflictItems) } : {}),
+        ...(conflicts.length ? { 409: errorContent('Duplicado o conflicto con otro registro.', conflicts) } : {}),
         ...bodyErrors,
         ...common
-    };
+    });
 
-    const filterError = Object.entries(def.filters || {})
+    const filterError = Object.entries(filtersOf(def))
         .filter(([, filter]) => filterType(filter) !== 'string')
         .map(([name, filter]) => thrown(() => parseFilterValue(name, filter, 'abc')))[0]
         || { data: null, responseCode: 'INVALID_FILTER', message: "Filtro 'x' inválido: se esperaba un número." };
@@ -292,7 +314,7 @@ function moduleOperations(def) {
         content: { 'application/json': { schema: ref(schemaName), ...(example !== undefined ? { example } : {}) } }
     });
 
-    const filters = Object.entries(def.filters || {}).map(([name, filter]) => ({
+    const filters = Object.entries(filtersOf(def)).map(([name, filter]) => ({
         name, in: 'query', required: false,
         description: filter.description,
         schema: { type: filterType(filter) }
@@ -303,7 +325,7 @@ function moduleOperations(def) {
             get: {
                 tags: [tag],
                 summary: `Catálogo maestro de ${def.title}`,
-                description: `Llamar al iniciar ${def.activity}ListActivity / ${def.activity}CrudActivity y guardar cada lista en Room con @Upsert.\n\nTablas: ${Object.values(def.catalog).map(c => `\`${c.table}\``).join(', ')}.`,
+                description: `Llamar al iniciar ${def.activity}ListActivity / ${def.activity}CrudActivity y guardar cada lista en Room con @Upsert.\n\nTablas: ${Object.values(def.catalog).map(c => `\`${c.table}\``).join(', ')}.${referenceNote(def)}`,
                 operationId: `${id}Catalog`,
                 responses: {
                     200: { description: 'Catálogo', ...json(`${N}CatalogResponse`, { data: resolveCatalog(def), responseCode: 'CATALOG_FOUND', message: messages.CATALOG_FOUND }) },
@@ -319,7 +341,7 @@ function moduleOperations(def) {
                 operationId: `${id}List`,
                 parameters: filters,
                 responses: {
-                    200: { description: 'Lista (vacía si nada coincide)', ...json(`${N}ListResponse`, { data: [def.example], responseCode: 'RECORDS_FOUND', message: messages.RECORDS_FOUND }) },
+                    200: { description: 'Lista (vacía si nada coincide)', ...json(`${N}ListResponse`, { data: [updated(def)], responseCode: 'RECORDS_FOUND', message: messages.RECORDS_FOUND }) },
                     400: errorContent('Filtro inválido (`INVALID_FILTER`): el valor no tiene el tipo esperado.', [['Filtro con un valor inválido', filterError]]),
                     ...common
                 }
@@ -327,12 +349,12 @@ function moduleOperations(def) {
             post: {
                 tags: [tag],
                 summary: `Crear ${def.label.singular}`,
-                description: rules,
+                description: `\`id\` es la cédula de la persona (txtId): si ya está registrada responde 409 \`RECORD_ALREADY_EXISTS\`. \`createdBy\` es el usuario logueado (obligatorio; debe ser el del token): se guarda en \`createdBy\` junto con \`createdAt\`; \`updatedBy\` y \`updatedAt\` quedan en null.\n\n${rules}`,
                 operationId: `${id}Create`,
                 requestBody: { required: true, ...json(`${N}Input`, inputExample(def)) },
                 responses: {
-                    201: { description: 'Creado', ...json(`${N}Response`, { data: def.example, responseCode: 'RECORD_CREATED', message: messages.RECORD_CREATED }) },
-                    ...writeErrors
+                    201: { description: 'Creado', ...json(`${N}Response`, { data: created(def), responseCode: 'RECORD_CREATED', message: messages.RECORD_CREATED }) },
+                    ...writeErrors([alreadyExists, ...conflictItems])
                 }
             }
         },
@@ -344,7 +366,7 @@ function moduleOperations(def) {
                 operationId: `${id}GetById`,
                 parameters: [idParam],
                 responses: {
-                    200: { description: 'Encontrado', ...json(`${N}Response`, { data: def.example, responseCode: 'RECORD_FOUND', message: messages.RECORD_FOUND }) },
+                    200: { description: 'Encontrado', ...json(`${N}Response`, { data: updated(def), responseCode: 'RECORD_FOUND', message: messages.RECORD_FOUND }) },
                     400: idBadRequest,
                     404: notFound,
                     ...common
@@ -353,14 +375,14 @@ function moduleOperations(def) {
             put: {
                 tags: [tag],
                 summary: `Actualizar ${def.label.singular}`,
-                description: `Cuerpo completo o parcial. Se aplican las mismas reglas que al crear (las de fecha solo si la fecha cambia).\n\n${rules}`,
+                description: `Cuerpo completo o parcial. Se aplican las mismas reglas que al crear (las de fecha solo si la fecha cambia). \`createdBy\` es el usuario logueado (obligatorio; debe ser el del token) y se guarda en \`updatedBy\` junto con \`updatedAt\`; el \`createdBy\` y \`createdAt\` del registro no cambian. La cédula (\`id\`) no se puede cambiar.\n\n${rules}`,
                 operationId: `${id}Update`,
                 parameters: [idParam],
                 requestBody: { required: true, ...json(`${N}Patch`, inputExample(def)) },
                 responses: {
-                    200: { description: 'Actualizado', ...json(`${N}Response`, { data: def.example, responseCode: 'RECORD_UPDATED', message: messages.RECORD_UPDATED }) },
+                    200: { description: 'Actualizado', ...json(`${N}Response`, { data: updated(def), responseCode: 'RECORD_UPDATED', message: messages.RECORD_UPDATED }) },
                     404: notFound,
-                    ...writeErrors,
+                    ...writeErrors(conflictItems),
                     400: { ...badRequest, content: { 'application/json': { ...badRequest.content['application/json'], examples: { ...badRequest.content['application/json'].examples, INVALID_URL: { summary: INVALID_URL_ITEM[0], value: INVALID_URL_ITEM[1] } } } } }
                 }
             },
@@ -371,7 +393,7 @@ function moduleOperations(def) {
                 operationId: `${id}Delete`,
                 parameters: [idParam],
                 responses: {
-                    200: { description: 'Eliminado', ...json(`${N}Response`, { data: def.example, responseCode: 'RECORD_DELETED', message: messages.RECORD_DELETED }) },
+                    200: { description: 'Eliminado', ...json(`${N}Response`, { data: updated(def), responseCode: 'RECORD_DELETED', message: messages.RECORD_DELETED }) },
                     400: idBadRequest,
                     404: notFound,
                     ...common
@@ -455,22 +477,13 @@ const authSchemas = {
         }
     },
     CurrencyRateListResponse: envelope({ type: 'array', items: ref('CurrencyRate') }, 'Tipos de cambio oficiales.'),
-    SessionCatalogs: {
-        type: 'object',
-        description: 'Catálogos globales: currencies -> tbl_tasas_cambio; provinces (con cantones y distritos) -> tbl_provincias, tbl_cantones, tbl_distritos.',
-        required: ['currencies', 'provinces'],
-        properties: {
-            currencies: { type: 'array', items: ref('CurrencyRate') },
-            provinces: ref('TerritoryHierarchy')
-        }
-    },
     LoginData: {
         type: 'object',
-        required: ['token', 'user', 'catalogs'],
+        description: 'Sesión (Room: user_session). No incluye catálogos: cada módulo devuelve los suyos en GET /api/{modulo}/catalog.',
+        required: ['token', 'user'],
         properties: {
             token: { type: 'string', description: 'JWT (HS256). Enviar en Authorization: Bearer <token>.' },
-            user: ref('User'),
-            catalogs: ref('SessionCatalogs')
+            user: ref('User')
         }
     },
     LoginResponse: envelope(ref('LoginData'), 'Sesión iniciada.')
@@ -496,7 +509,7 @@ function staticPaths() {
             post: {
                 tags: ['Autenticación'],
                 summary: 'Iniciar sesión',
-                description: 'Público. Devuelve el token JWT, el usuario y los catálogos globales para guardar en Room: user_session, tbl_tasas_cambio (code, name, rate) y la jerarquía territorial completa (tbl_provincias, tbl_cantones, tbl_distritos). El ejemplo muestra solo parte de la jerarquía.\n\nUsuarios de prueba: `estudiante@utn.ac.cr` (ADMIN) y `profesor@utn.ac.cr` (USER), contraseña `Password123!`.',
+                description: 'Público. Devuelve solo la sesión: el token JWT y el usuario (Room: user_session). No incluye tipos de cambio ni territorio: cada módulo que los necesita los devuelve en su `GET /api/{modulo}/catalog` (p. ej. `/api/events/catalog`: provincias, cantones y distritos; `/api/exchanges/catalog`: tipos de cambio).\n\nUsuarios de prueba: `estudiante@utn.ac.cr` (ADMIN) y `profesor@utn.ac.cr` (USER), contraseña `Password123!`.',
                 operationId: 'authLogin',
                 security: [],
                 requestBody: { required: true, ...json('LoginRequest', { username: 'estudiante@utn.ac.cr', password: 'Password123!' }) },
@@ -506,8 +519,7 @@ function staticPaths() {
                         ...json('LoginResponse', {
                             data: {
                                 token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJVU1ItMDAxIn0.firma',
-                                user: { id: 'USR-001', name: 'Juan Pérez', email: 'estudiante@utn.ac.cr', role: 'ADMIN' },
-                                catalogs: { currencies: sessionCatalogs().currencies, provinces: territoryExample() }
+                                user: { id: 'USR-001', name: 'Juan Pérez', email: 'estudiante@utn.ac.cr', role: 'ADMIN' }
                             },
                             responseCode: 'LOGIN_SUCCESS',
                             message: 'Inicio de sesión exitoso.'
@@ -547,7 +559,7 @@ function staticPaths() {
             get: {
                 tags: tag,
                 summary: 'Catálogo territorial completo',
-                description: 'Sincronización periódica del territorio: provincias -> cantones -> distritos (misma forma que catalogs.provinces del login). La app lo aplana en tbl_provincias, tbl_cantones (provinceId) y tbl_distritos (cantonId) para los DropdownLists en cascada spnProvince, spnCanton y spnDistrict. El ejemplo muestra solo parte de la jerarquía.',
+                description: 'Sincronización periódica del territorio: provincias -> cantones -> distritos (los módulos con ubicación devuelven las mismas listas, planas, en su /catalog). La app lo aplana en tbl_provincias, tbl_cantones (provinceId) y tbl_distritos (cantonId) para los DropdownLists en cascada spnProvince, spnCanton y spnDistrict. El ejemplo muestra solo parte de la jerarquía.',
                 operationId: 'territoryHierarchy',
                 responses: {
                     200: {
@@ -598,7 +610,22 @@ function staticPaths() {
     };
 }
 
+/** Note about the reference data the API validates but does not return in /catalog. */
+function referenceNote(def) {
+    const entries = Object.values(def.reference || {});
+    if (!entries.length) return '';
+    return `\n\nNo incluye los datos de referencia que solo valida la API: ${entries.map(c => `\`${c.table}\` (${c.description})`).join(', ')}.`;
+}
+
 /* ---------- document ---------- */
+
+/** "`/api/a/catalog`, `/api/b/catalog`" for the modules whose catalog includes a Room table. */
+function modulesWithTable(table) {
+    return modules
+        .filter(def => Object.values(def.catalog).some(c => c.table === table))
+        .map(def => `\`/api/${def.path}/catalog\``)
+        .join(', ');
+}
 
 function buildSpec() {
     const moduleTable = modules.map((def, i) =>
@@ -652,9 +679,11 @@ function buildSpec() {
                 '',
                 'Además, cada módulo tiene sus códigos de regla de negocio (400 / 409), `VALIDATION_ERROR` (400, `data` = `[{ field, message }]`), `INVALID_FILTER` (400) y `RECORD_NOT_FOUND` (404); cada operación muestra ejemplos de sus respuestas de error.',
                 '',
-                '## Catálogos globales (al iniciar sesión)',
-                '- `catalogs.currencies` del login y `GET /api/currencies/rates` -> `tbl_tasas_cambio` (code, name, rate).',
-                '- `catalogs.provinces` del login y `GET /api/territory/hierarchy` -> `tbl_provincias`, `tbl_cantones`, `tbl_distritos` (DropdownLists en cascada spnProvince / spnCanton / spnDistrict).',
+                '## Tipos de cambio y territorio',
+                'El login devuelve solo la sesión (token y usuario). Los tipos de cambio y el territorio los devuelve el catálogo de cada módulo que los necesita:',
+                `- \`tbl_tasas_cambio\` (code, name, rate): ${modulesWithTable('tbl_tasas_cambio')}.`,
+                `- \`tbl_provincias\`, \`tbl_cantones\`, \`tbl_distritos\` (listas planas para spnProvince / spnCanton / spnDistrict): ${modulesWithTable('tbl_provincias')}.`,
+                'También están disponibles por separado: `GET /api/currencies/rates` y `GET /api/territory/hierarchy` (+ provincias, cantones y distritos por id).',
                 '',
                 '## Flujo por Activity',
                 '1. Al abrir la Activity: `GET /api/{modulo}/catalog` y `@Upsert` de cada lista en Room.',
@@ -663,8 +692,9 @@ function buildSpec() {
                 '',
                 '## Convenciones',
                 '- Fechas `YYYY-MM-DD`; fecha-hora `YYYY-MM-DD HH:mm` (zona horaria del servidor, variable `TZ`).',
-                '- Los ids los asigna el servidor (`APP-001`...) y nunca se reutilizan.',
+                '- El `id` de cada registro es la cédula de la persona (`txtId`, 9 a 12 dígitos): la app lo envía en el POST (409 `RECORD_ALREADY_EXISTS` si ya existe) y lo usa en `GET` / `PUT` / `DELETE /api/{modulo}/{id}`.',
                 '- Los campos calculados (readOnly) los calcula el servidor; si se envían se ignoran.',
+                '- Auditoría (sección 1.5): todo `POST` y `PUT` debe incluir `createdBy` con el id del usuario logueado (`user_session.userId`, p. ej. `USR-001`); falta → 400 `VALIDATION_ERROR`, distinto del usuario del token → 400 `CREATED_BY_MISMATCH`. El registro guarda `createdBy` / `createdAt` (POST) y `updatedBy` / `updatedAt` (último PUT; null si nunca se actualizó); `SYSTEM` en los datos iniciales. Fecha y hora `YYYY-MM-DD HH:mm:ss`, asignada por el servidor. Toda lista acepta los filtros `createdBy` y `updatedBy`.',
                 '- Los valores de catálogo se comparan sin distinguir mayúsculas ni tildes y se guardan con la ortografía oficial.',
                 '- Los datos se guardan en archivos JSON (`data/<modulo>.json`).',
                 '',

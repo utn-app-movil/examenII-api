@@ -1,36 +1,35 @@
-const { text } = require('./helpers');
+const { text, personFields, personFilters } = require('./helpers');
 
 module.exports = {
     key: 'trainings',
     path: 'trainings',
     activity: 'Train',
     title: 'Capacitaciones y cursos',
-    schemaName: 'Training',
-    idPrefix: 'TRN',
-    label: { singular: 'capacitación', plural: 'capacitaciones', gender: 'f' },
+    schemaName: 'TrainingEnrollment',
+    label: { singular: 'inscripción a curso', plural: 'inscripciones a cursos', gender: 'f' },
 
     fields: {
-        courseName: text('Curso (tbl_cursos).'),
-        instructor: text('Instructor.'),
-        hours: { type: 'integer', required: true, gt: 0, description: 'Horas del curso (entero > 0).' },
-        grade: { type: 'number', required: true, min: 0, max: 100, description: 'Nota obtenida (0-100).' },
-        approved: { type: 'boolean', computed: true, description: 'grade >= nota mínima (tbl_nota_minima, 70); false = Reprobado.' }
+        ...personFields('del estudiante'),
+        courseName: text('Curso (spnCourseName, tbl_cursos).'),
+        instructor: text('Nombre del instructor (txtInstructor).'),
+        hours: { type: 'integer', required: true, gt: 0, description: 'Horas de duración (txtHours), > 0.' },
+        grade: { type: 'number', required: true, min: 0, max: 100, description: 'Nota obtenida, 0-100 (txtGrade).' },
+        approved: { type: 'boolean', computed: true, description: 'Aprobado (chkApproved): grade >= nota mínima (tbl_nota_minima).' }
     },
 
     catalog: {
         courses: {
             table: 'tbl_cursos',
-            description: 'Cursos con su instructor y horas sugeridos.',
+            description: 'Cursos (spnCourseName) con sus horas.',
             data: [
-                { id: 'CUR-01', name: 'Android Kotlin Avanzado', instructor: 'Ing. Ricardo Calvo', hours: 40 },
-                { id: 'CUR-02', name: 'Desarrollo Web con React', instructor: 'Ing. Daniela Soto', hours: 32 },
-                { id: 'CUR-03', name: 'Bases de Datos SQL', instructor: 'Lic. Jorge Arias', hours: 24 },
-                { id: 'CUR-04', name: 'Scrum y Metodologías Ágiles', instructor: 'MBA. Paula Méndez', hours: 16 },
-                { id: 'CUR-05', name: 'Ciberseguridad Básica', instructor: 'Ing. Esteban Rojas', hours: 20 },
-                { id: 'CUR-06', name: 'Inglés Técnico', instructor: 'Lic. Sarah Brown', hours: 30 }
+                { id: 'CUR-01', name: 'Android Kotlin Avanzado', hours: 40 },
+                { id: 'CUR-02', name: 'Bases de Datos con Room', hours: 24 },
+                { id: 'CUR-03', name: 'APIs REST con Node.js', hours: 32 },
+                { id: 'CUR-04', name: 'Diseño de Interfaces Material', hours: 16 },
+                { id: 'CUR-05', name: 'Seguridad en Aplicaciones Móviles', hours: 20 }
             ]
         },
-        minimumGrades: {
+        minimumGrade: {
             table: 'tbl_nota_minima',
             description: 'Nota mínima de aprobación.',
             data: [
@@ -40,17 +39,18 @@ module.exports = {
     },
 
     filters: {
+        ...personFilters(),
         courseName: { field: 'courseName', op: 'eq', description: 'Curso.' },
-        instructor: { field: 'instructor', op: 'contains', description: 'Instructor (contiene).' },
-        approved: { field: 'approved', op: 'bool', description: 'Aprobado.' }
+        approved: { field: 'approved', op: 'bool', description: 'Aprobados / reprobados.' },
+        instructor: { field: 'instructor', op: 'contains', description: 'Instructor (contiene).' }
     },
 
-    sort: [['courseName', 'asc']],
+    sort: [['courseName', 'asc'], ['grade', 'desc']],
 
     businessRules: [
-        ['hours debe ser un entero mayor a 0; grade entre 0 y 100.', 'VALIDATION_ERROR'],
+        ['grade entre 0 y 100; hours > 0.', 'VALIDATION_ERROR'],
         ['courseName debe existir en tbl_cursos.', 'COURSE_NOT_FOUND'],
-        ['approved = grade >= nota mínima de tbl_nota_minima (calculado).', null]
+        ['approved = grade >= minGrade de tbl_nota_minima (70) (calculado).', null]
     ],
 
     rules(e, ctx) {
@@ -60,13 +60,19 @@ module.exports = {
     },
 
     compute(e, ctx) {
-        e.approved = e.grade >= ctx.catalog.minimumGrades[0].minGrade;
+        e.approved = e.grade >= ctx.catalog.minimumGrade[0].minGrade;
     },
 
     example: {
-        id: 'TRN-040',
+        id: '543330444',
+        name: 'Ricardo',
+        firstName: 'Calvo',
+        lastName: 'Mendoza',
+        phone: '82223311',
+        email: 'ricardo@gmail.com',
+        address: 'Alajuela, El Coyol',
         courseName: 'Android Kotlin Avanzado',
-        instructor: 'Ing. Ricardo Calvo',
+        instructor: 'Ing. Esteban Vega',
         hours: 40,
         grade: 85.0,
         approved: true

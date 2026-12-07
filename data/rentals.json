@@ -1,7 +1,12 @@
 [
   {
-    "id": "RNT-109",
-    "tenantName": "Sofía Rojas",
+    "id": "210001999",
+    "tenantName": "Sofía",
+    "firstName": "Rojas",
+    "lastName": "Monge",
+    "phone": "87779900",
+    "email": "sofia@gmail.com",
+    "address": "Condominio La Laja, Apto 12",
     "province": "San José",
     "canton": "San José Central",
     "district": "Merced",
@@ -10,6 +15,9 @@
     "deposit": 175000,
     "startDate": "2025-02-01",
     "endDate": "2026-02-01",
-    "totalDays": 365
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

@@ -1,9 +1,19 @@
 [
   {
-    "id": "RCY-301",
+    "id": "109990888",
+    "name": "Elena",
+    "firstName": "Gómez",
+    "lastName": "Salas",
+    "phone": "83335577",
+    "email": "elena@gmail.com",
+    "address": "Cartago, Centro",
     "centerName": "Centro Verde Cartago",
     "materialType": "Plástico",
     "weightKg": 12.5,
-    "pointsEarned": 125
+    "pointsEarned": 125,
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

@@ -1,10 +1,21 @@
 [
   {
-    "id": "EXC-302",
-    "originCurrency": "CRC",
-    "targetCurrency": "USD",
-    "amountOriginal": 51550,
+    "id": "707770888",
+    "name": "Mario",
+    "firstName": "Jiménez",
+    "lastName": "Rojas",
+    "phone": "89998877",
+    "email": "mario@gmail.com",
+    "address": "San José, Moravia",
     "exchangeRate": 515.5,
-    "amountConverted": 100
+    "amountToExchange": 100,
+    "currencyType": "USD",
+    "bank": "BAC Credomatic",
+    "totalAmountToPay": 51550,
+    "dateTime": "2025-03-15 10:00",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

@@ -7,16 +7,12 @@ const config = require('../../../src/config/env');
 
 describe('authService.login', () => {
 
-    test('valid credentials: token, user profile and session catalogs', () => {
+    test('valid credentials: only token and user profile (no catalogs)', () => {
         const result = authService.login({ username: 'ESTUDIANTE@utn.ac.cr', password: 'Password123!' });
 
+        expect(Object.keys(result)).toEqual(['token', 'user']);
         expect(result.user).toEqual({ id: 'USR-001', name: 'Juan Pérez', email: 'estudiante@utn.ac.cr', role: 'ADMIN' });
-        expect(result.catalogs.currencies).toEqual([
-            { code: 'CRC', name: 'Colón Costarricense', rate: 1 },
-            { code: 'USD', name: 'Dólar Estadounidense', rate: 515.5 },
-            { code: 'EUR', name: 'Euro', rate: 560.25 }
-        ]);
-        expect(result.catalogs.provinces).toEqual(territoryService.hierarchy());
+        expect(authService.sessionCatalogs).toBeUndefined();
 
         const payload = jwt.verify(result.token, config.auth().secret);
         expect(payload).toMatchObject({ sub: 'USR-001', role: 'ADMIN', email: 'estudiante@utn.ac.cr' });

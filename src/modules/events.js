@@ -1,90 +1,101 @@
-const { text, territoryCatalogs, resolveLocation, RULE } = require('./helpers');
-const { sameText } = require('../utils/textUtils');
+const { text, personFields, personFilters, territoryCatalogs } = require('./helpers');
 
 module.exports = {
     key: 'events',
     path: 'events',
     activity: 'Eve',
     title: 'Gestión de eventos',
-    schemaName: 'Event',
-    idPrefix: 'EVE',
-    label: { singular: 'evento', plural: 'eventos', gender: 'm' },
+    schemaName: 'EventRegistration',
+    label: { singular: 'inscripción', plural: 'inscripciones', gender: 'f' },
 
     fields: {
-        eventName: text('Nombre del evento.'),
-        location: text('Sede (tbl_sedes_eventos).'),
-        province: text('Provincia (spnProvince, tbl_provincias); debe coincidir con la de la sede.'),
-        canton: text('Cantón de la provincia (spnCanton, tbl_cantones).'),
-        district: text('Distrito del cantón (spnDistrict, tbl_distritos).'),
-        capacity: { type: 'integer', required: true, min: 1, description: 'Aforo; no puede superar la capacidad máxima de la sede.' },
-        eventDate: { type: 'datetime', required: true, description: 'Fecha y hora del evento (YYYY-MM-DD HH:mm), posterior a la actual.' }
+        ...personFields('del asistente'),
+        institution: text('Institución (txtInstitution).'),
+        venue: text('Sede o lugar (txtVenue, tbl_sedes_eventos).'),
+        seatNum: { type: 'string', required: true, upper: true, pattern: /^[A-Z]{1,2}-\d{1,3}$/, patternMessage: 'Formato FILA-NÚMERO, p. ej. A-12.', description: 'Asiento asignado (txtSeatNum), p. ej. A-12.' },
+        eventType: text('Tipo de evento (spnEventType, tbl_tipos_evento).'),
+        dateTime: { type: 'datetime', required: true, description: 'Fecha y hora del evento (txtDateTime, YYYY-MM-DD HH:mm), posterior a la actual.' }
     },
 
     catalog: {
         ...territoryCatalogs,
         venues: {
             table: 'tbl_sedes_eventos',
-            description: 'Sedes con su provincia y capacidad máxima.',
+            description: 'Sedes con su ubicación (para filtrarlas con los spinners en cascada) y capacidad.',
             data: [
-                { id: 'SED-01', name: 'Auditorio Principal', province: 'San José', maxCapacity: 300 },
-                { id: 'SED-02', name: 'Teatro Nacional', province: 'San José', maxCapacity: 1100 },
-                { id: 'SED-03', name: 'Centro de Convenciones de Costa Rica', province: 'Heredia', maxCapacity: 5000 },
-                { id: 'SED-04', name: 'Auditorio UTN Alajuela', province: 'Alajuela', maxCapacity: 400 },
-                { id: 'SED-05', name: 'Gimnasio Municipal de Cartago', province: 'Cartago', maxCapacity: 1500 },
-                { id: 'SED-06', name: 'Centro Cultural Liberia', province: 'Guanacaste', maxCapacity: 350 },
-                { id: 'SED-07', name: 'Salón Marina Puntarenas', province: 'Puntarenas', maxCapacity: 200 },
-                { id: 'SED-08', name: 'Casa de la Cultura de Limón', province: 'Limón', maxCapacity: 250 }
+                { id: 'SED-01', name: 'Auditorio Principal', province: 'San José', canton: 'San José Central', district: 'Carmen', capacity: 300 },
+                { id: 'SED-02', name: 'Teatro Nacional', province: 'San José', canton: 'San José Central', district: 'Catedral', capacity: 1100 },
+                { id: 'SED-03', name: 'Centro de Convenciones de Costa Rica', province: 'Heredia', canton: 'Belén', district: 'La Ribera', capacity: 5000 },
+                { id: 'SED-04', name: 'Auditorio UTN Alajuela', province: 'Alajuela', canton: 'Alajuela Central', district: 'Alajuela', capacity: 400 },
+                { id: 'SED-05', name: 'Gimnasio Municipal de Cartago', province: 'Cartago', canton: 'Cartago', district: 'Oriental', capacity: 1500 },
+                { id: 'SED-06', name: 'Centro Cultural Liberia', province: 'Guanacaste', canton: 'Liberia', district: 'Liberia', capacity: 350 },
+                { id: 'SED-07', name: 'Salón Marina Puntarenas', province: 'Puntarenas', canton: 'Puntarenas', district: 'Puntarenas', capacity: 200 },
+                { id: 'SED-08', name: 'Casa de la Cultura de Limón', province: 'Limón', canton: 'Limón', district: 'Limón', capacity: 250 }
+            ]
+        }
+    },
+
+    // Reference data: validated by the API, not a Room table of the Activity (not returned by /catalog)
+    reference: {
+        eventTypes: {
+            table: 'tbl_tipos_evento',
+            description: 'Tipos de evento (spnEventType).',
+            data: [
+                { id: 'TEV-01', name: 'Congreso Académico' },
+                { id: 'TEV-02', name: 'Concierto' },
+                { id: 'TEV-03', name: 'Conferencia' },
+                { id: 'TEV-04', name: 'Taller' },
+                { id: 'TEV-05', name: 'Feria' }
             ]
         }
     },
 
     filters: {
-        eventDate: { field: 'eventDate', op: 'date', description: 'Día del evento (YYYY-MM-DD).' },
-        location: { field: 'location', op: 'eq', description: 'Sede.' },
-        province: { field: 'province', op: 'eq', description: 'Provincia.' },
-        canton: { field: 'canton', op: 'eq', description: 'Cantón.' },
-        district: { field: 'district', op: 'eq', description: 'Distrito.' }
+        ...personFilters(),
+        venue: { field: 'venue', op: 'eq', description: 'Sede.' },
+        eventType: { field: 'eventType', op: 'eq', description: 'Tipo de evento.' },
+        institution: { field: 'institution', op: 'contains', description: 'Institución (contiene).' },
+        date: { field: 'dateTime', op: 'date', description: 'Día del evento (YYYY-MM-DD).' }
     },
 
-    sort: [['eventDate', 'asc']],
+    sort: [['dateTime', 'asc']],
+
+    unique: [
+        { fields: ['venue', 'dateTime', 'seatNum'], code: 'SEAT_ALREADY_TAKEN', message: 'El asiento ya está asignado en esa sede y fecha.' }
+    ],
 
     businessRules: [
-        RULE.province,
-        RULE.canton,
-        RULE.district,
-        ['location debe existir en tbl_sedes_eventos.', 'VENUE_NOT_FOUND'],
-        ['La sede debe estar en la provincia seleccionada.', 'VENUE_PROVINCE_MISMATCH'],
-        ['capacity no puede superar la capacidad máxima de la sede.', 'CAPACITY_EXCEEDED'],
-        ['eventDate debe ser posterior a la actual (se valida al crear o al cambiarla).', 'EVENT_DATE_NOT_FUTURE']
+        ['venue debe existir en tbl_sedes_eventos.', 'VENUE_NOT_FOUND'],
+        ['eventType debe existir en tbl_tipos_evento.', 'EVENT_TYPE_NOT_FOUND'],
+        ['dateTime debe ser posterior a la actual (se valida al crear o al cambiarla).', 'EVENT_DATE_NOT_FUTURE'],
+        ['Un asiento no se puede asignar dos veces en la misma sede y fecha.', 'SEAT_ALREADY_TAKEN', 409]
     ],
 
     rules(e, ctx) {
-        resolveLocation(e, ctx, { canton: true, district: true });
+        e.venue = ctx.lookup('venues', e.venue, {
+            code: 'VENUE_NOT_FOUND', message: `La sede '${e.venue}' no existe.`
+        }).name;
+        e.eventType = ctx.lookup('eventTypes', e.eventType, {
+            code: 'EVENT_TYPE_NOT_FOUND', message: `El tipo de evento '${e.eventType}' no existe.`
+        }).name;
 
-        const venue = ctx.lookup('venues', e.location, {
-            code: 'VENUE_NOT_FOUND', message: `La sede '${e.location}' no existe.`
-        });
-        e.location = venue.name;
-
-        if (!sameText(venue.province, e.province)) {
-            ctx.fail('VENUE_PROVINCE_MISMATCH', `La sede ${venue.name} está en ${venue.province}, no en ${e.province}.`);
-        }
-        if (e.capacity > venue.maxCapacity) {
-            ctx.fail('CAPACITY_EXCEEDED', `El aforo (${e.capacity}) supera la capacidad máxima de la sede (${venue.maxCapacity}).`);
-        }
-        if (ctx.changed('eventDate') && e.eventDate <= ctx.now) {
+        if (ctx.changed('dateTime') && e.dateTime <= ctx.now) {
             ctx.fail('EVENT_DATE_NOT_FUTURE', 'La fecha del evento debe ser posterior a la actual.');
         }
     },
 
     example: {
-        id: 'EVE-10',
-        eventName: 'Congreso de IA',
-        location: 'Auditorio Principal',
-        province: 'San José',
-        canton: 'San José Central',
-        district: 'Carmen',
-        capacity: 250,
-        eventDate: '2025-06-20 09:00'
+        id: '606660777',
+        name: 'Andrea',
+        firstName: 'Castro',
+        lastName: 'Solís',
+        phone: '81112233',
+        email: 'andrea@gmail.com',
+        address: 'San José, Montes de Oca',
+        institution: 'UTN',
+        venue: 'Auditorio Principal',
+        seatNum: 'A-12',
+        eventType: 'Congreso Académico',
+        dateTime: '2025-06-20 20:00'
     }
 };

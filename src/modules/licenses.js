@@ -1,97 +1,90 @@
-const { addYears } = require('../utils/dateUtils');
+const { personFields, personFilters } = require('./helpers');
+const { sameText } = require('../utils/textUtils');
 
 module.exports = {
     key: 'licenses',
     path: 'licenses',
     activity: 'Lic',
     title: 'Licencias de conducir',
-    schemaName: 'License',
-    idPrefix: 'LIC',
-    label: { singular: 'licencia', plural: 'licencias', gender: 'f' },
+    schemaName: 'DriverLicense',
+    label: { singular: 'expediente de licencias', plural: 'expedientes de licencias', gender: 'm' },
 
     fields: {
-        idCard: { type: 'string', required: true, pattern: /^\d{9}$/, patternMessage: 'La cédula física debe tener exactamente 9 dígitos.', description: 'Cédula física (9 dígitos).' },
-        licenseType: { type: 'string', required: true, upper: true, description: 'Tipo de licencia (tbl_tipos_licencia): A1, B1, C1...' },
-        issueDate: { type: 'date', required: true, description: 'Fecha de emisión (YYYY-MM-DD), no puede ser futura.' },
-        expirationDate: { type: 'date', computed: true, description: 'issueDate + años de vigencia del tipo (tbl_vigencia_anos).' }
+        ...personFields('del conductor'),
+        licenseTypes: { type: 'array', required: true, minItems: 1, description: 'Tipos de licencia que posee la persona (spnLicenseType, tbl_tipos_licencia); uno o varios, p. ej. ["A1", "B1", "C2"].' },
+        medicalCode: { type: 'string', required: true, upper: true, pattern: /^MED-\d{3,6}$/, patternMessage: 'Formato MED-NNNN, p. ej. MED-9928.', description: 'Código de dictamen médico (txtMedicalCode).' },
+        score: { type: 'integer', required: true, min: 0, max: 100, description: 'Puntaje del examen teórico/práctico, 0-100 (txtScore); debe ser mayor a 65.' },
+        dateTime: { type: 'datetime', required: true, description: 'Fecha y hora del trámite (txtDateTime, YYYY-MM-DD HH:mm).' }
     },
 
     catalog: {
         licenseTypes: {
             table: 'tbl_tipos_licencia',
-            description: 'Tipos de licencia.',
+            description: 'Tipos de licencia seleccionables.',
             data: [
-                { code: 'A1', description: 'Motocicletas hasta 125 cc' },
-                { code: 'A2', description: 'Motocicletas hasta 500 cc' },
-                { code: 'A3', description: 'Motocicletas de más de 500 cc' },
-                { code: 'B1', description: 'Vehículos livianos hasta 4000 kg' },
-                { code: 'B2', description: 'Vehículos hasta 8000 kg' },
-                { code: 'B3', description: 'Vehículos de más de 8000 kg' },
-                { code: 'B4', description: 'Vehículos articulados' },
-                { code: 'C1', description: 'Taxis' },
-                { code: 'C2', description: 'Autobuses' },
-                { code: 'D1', description: 'Tractores' },
-                { code: 'E1', description: 'Maquinaria pesada' }
+                { code: 'A1', name: 'Motocicleta hasta 125 cc' },
+                { code: 'A2', name: 'Motocicleta hasta 500 cc' },
+                { code: 'A3', name: 'Motocicleta sin límite' },
+                { code: 'B1', name: 'Automóvil liviano' },
+                { code: 'B2', name: 'Vehículo de carga liviana' },
+                { code: 'B3', name: 'Vehículo de carga pesada' },
+                { code: 'C1', name: 'Taxi' },
+                { code: 'C2', name: 'Autobús' },
+                { code: 'D1', name: 'Tractor' }
             ]
         },
         validityYears: {
             table: 'tbl_vigencia_anos',
-            description: 'Años de vigencia por tipo de licencia.',
+            description: 'Años de vigencia de la licencia según el tipo.',
             data: [
-                { licenseType: 'A1', years: 3 },
-                { licenseType: 'A2', years: 3 },
-                { licenseType: 'A3', years: 3 },
-                { licenseType: 'B1', years: 3 },
-                { licenseType: 'B2', years: 3 },
-                { licenseType: 'B3', years: 3 },
-                { licenseType: 'B4', years: 3 },
-                { licenseType: 'C1', years: 2 },
-                { licenseType: 'C2', years: 2 },
-                { licenseType: 'D1', years: 5 },
-                { licenseType: 'E1', years: 5 }
+                { licenseType: 'A1', years: 6 },
+                { licenseType: 'A2', years: 6 },
+                { licenseType: 'A3', years: 6 },
+                { licenseType: 'B1', years: 6 },
+                { licenseType: 'B2', years: 6 },
+                { licenseType: 'B3', years: 4 },
+                { licenseType: 'C1', years: 4 },
+                { licenseType: 'C2', years: 4 },
+                { licenseType: 'D1', years: 6 }
             ]
         }
     },
 
     filters: {
-        licenseType: { field: 'licenseType', op: 'eq', description: 'Tipo de licencia.' },
-        idCard: { field: 'idCard', op: 'contains', description: 'Cédula (contiene).' }
+        ...personFilters(),
+        licenseType: { op: 'custom', type: 'string', description: 'Conductores con el tipo de licencia.', test: (e, value) => (e.licenseTypes || []).some(t => sameText(t, value)) },
+        minScore: { field: 'score', op: 'gte', description: 'Puntaje mínimo.' }
     },
 
-    sort: [['issueDate', 'desc']],
-
-    unique: [
-        { fields: ['idCard', 'licenseType'], code: 'LICENSE_DUPLICATE', message: 'La persona ya tiene una licencia de ese tipo; actualícela (renovación) en lugar de crear otra.' }
-    ],
+    sort: [['dateTime', 'desc']],
 
     businessRules: [
-        ['idCard debe tener exactamente 9 dígitos.', 'VALIDATION_ERROR'],
-        ['licenseType debe existir en tbl_tipos_licencia.', 'LICENSE_TYPE_NOT_FOUND'],
-        ['issueDate no puede ser posterior a hoy.', 'ISSUE_DATE_IN_FUTURE'],
-        ['Una persona no puede tener dos licencias del mismo tipo.', 'LICENSE_DUPLICATE', 409],
-        ['expirationDate = issueDate + años de vigencia del tipo (calculado).', null]
+        ['Debe seleccionar al menos un tipo de licencia.', 'VALIDATION_ERROR'],
+        ['Cada tipo de licencia debe existir en tbl_tipos_licencia.', 'LICENSE_TYPE_NOT_FOUND'],
+        ['score debe ser mayor a 65 para emitir o renovar la licencia.', 'SCORE_TOO_LOW']
     ],
 
     rules(e, ctx) {
-        e.licenseType = ctx.lookup('licenseTypes', e.licenseType, {
-            by: 'code', code: 'LICENSE_TYPE_NOT_FOUND', message: `El tipo de licencia '${e.licenseType}' no existe.`
-        }).code;
+        e.licenseTypes = e.licenseTypes.map(code => ctx.lookup('licenseTypes', code, {
+            by: 'code', code: 'LICENSE_TYPE_NOT_FOUND', message: `El tipo de licencia '${code}' no existe.`
+        }).code);
 
-        if (e.issueDate > ctx.today) {
-            ctx.fail('ISSUE_DATE_IN_FUTURE', 'La fecha de emisión no puede ser posterior a hoy.');
+        if (e.score <= 65) {
+            ctx.fail('SCORE_TOO_LOW', `El puntaje (${e.score}) debe ser mayor a 65.`);
         }
     },
 
-    compute(e, ctx) {
-        const { years } = ctx.catalog.validityYears.find(v => v.licenseType === e.licenseType);
-        e.expirationDate = addYears(e.issueDate, years);
-    },
-
     example: {
-        id: 'LIC-33',
-        idCard: '112340567',
-        licenseType: 'B1',
-        issueDate: '2025-01-10',
-        expirationDate: '2028-01-10'
+        id: '112340567',
+        name: 'Daniel',
+        firstName: 'Ramírez',
+        lastName: 'Pérez',
+        phone: '87776655',
+        email: 'daniel@gmail.com',
+        address: 'Cartago, Central',
+        licenseTypes: ['A1', 'B1', 'C2'],
+        medicalCode: 'MED-9928',
+        score: 85,
+        dateTime: '2025-01-10 10:00'
     }
 };

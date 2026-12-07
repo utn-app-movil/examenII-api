@@ -1,12 +1,22 @@
 [
   {
-    "id": "LIB-901",
-    "title": "Cien Años de Soledad",
-    "author": "Gabriel García Márquez",
-    "genre": "Novela",
-    "isbn": "978-0307474728",
-    "pages": 417,
-    "publishYear": 1967,
-    "loanDays": 15
+    "id": "110001122",
+    "name": "Gabriel",
+    "firstName": "Mora",
+    "lastName": "Soto",
+    "phone": "86665544",
+    "email": "gabriel@gmail.com",
+    "address": "San José, Tibás",
+    "reservedBooks": [
+      "Don Quijote",
+      "Cien Años de Soledad"
+    ],
+    "branch": "Sede Central Alajuela",
+    "resDate": "2025-01-10 10:00",
+    "retDate": "2025-01-17 10:00",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

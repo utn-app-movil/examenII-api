@@ -1,12 +1,21 @@
 [
   {
-    "id": "PHA-112",
-    "drugName": "Insulina NPH",
-    "batchNumber": "LOTE-2024-X",
-    "laboratory": "Novo Nordisk",
-    "storageCondition": "Refrigerado",
-    "storageTemp": 4.5,
-    "expirationDate": "2026-08-30",
-    "expired": true
+    "id": "776660555",
+    "name": "Esteban",
+    "firstName": "Solis",
+    "lastName": "Rojas",
+    "phone": "89991100",
+    "email": "esteban.solis@farmacia.com",
+    "address": "Alajuela, San Antonio",
+    "medicationTypes": [
+      "Pastillas",
+      "Jarabe"
+    ],
+    "totalAmount": 15000,
+    "dateTime": "2025-03-29 10:00",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

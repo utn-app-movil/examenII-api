@@ -1,9 +1,23 @@
 [
   {
-    "id": "LIC-33",
-    "idCard": "112340567",
-    "licenseType": "B1",
-    "issueDate": "2025-01-10",
-    "expirationDate": "2028-01-10"
+    "id": "112340567",
+    "name": "Daniel",
+    "firstName": "Ramírez",
+    "lastName": "Pérez",
+    "phone": "87776655",
+    "email": "daniel@gmail.com",
+    "address": "Cartago, Central",
+    "licenseTypes": [
+      "A1",
+      "B1",
+      "C2"
+    ],
+    "medicalCode": "MED-9928",
+    "score": 85,
+    "dateTime": "2025-01-10 10:00",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

@@ -1,6 +1,4 @@
 const users = require('../data/users.json');
-const territory = require('../data/territory');
-const currencyService = require('./currencyService');
 const config = require('../config/env');
 const jwt = require('../utils/jwt');
 const password = require('../utils/password');
@@ -16,20 +14,11 @@ const DUMMY_HASH = password.hash('dummy-password');
 const INVALID_CREDENTIALS = () => new AppError('Usuario o contraseña incorrectos.', 'INVALID_CREDENTIALS', 401);
 
 /**
- * Global catalogs downloaded at login:
- * currencies -> tbl_tasas_cambio (code, name, rate);
- * provinces (nested cantons / districts) -> tbl_provincias, tbl_cantones, tbl_distritos.
- */
-function sessionCatalogs() {
-    return {
-        currencies: currencyService.rates(),
-        provinces: structuredClone(territory.hierarchy)
-    };
-}
-
-/**
  * POST /api/auth/login
- * @returns {{ token: string, user: object, catalogs: object }}
+ * Returns only the session (token + user, Room table user_session). Exchange
+ * rates and the territory are not part of the login: each module that needs
+ * them returns them in its own GET /api/{module}/catalog.
+ * @returns {{ token: string, user: object }}
  */
 function login(body) {
     const input = body && typeof body === 'object' ? body : {};
@@ -63,12 +52,10 @@ function login(body) {
 
     return {
         token: jwt.sign({ sub: user.id, name: user.name, email: user.email, role: user.role }, secret, expiresInSeconds),
-        user: profile,
-        catalogs: sessionCatalogs()
+        user: profile
     };
 }
 
 module.exports = {
-    login,
-    sessionCatalogs
+    login
 };

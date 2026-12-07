@@ -1,10 +1,20 @@
 [
   {
-    "id": "TRN-040",
+    "id": "543330444",
+    "name": "Ricardo",
+    "firstName": "Calvo",
+    "lastName": "Mendoza",
+    "phone": "82223311",
+    "email": "ricardo@gmail.com",
+    "address": "Alajuela, El Coyol",
     "courseName": "Android Kotlin Avanzado",
-    "instructor": "Ing. Ricardo Calvo",
+    "instructor": "Ing. Esteban Vega",
     "hours": 40,
     "grade": 85,
-    "approved": true
+    "approved": true,
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

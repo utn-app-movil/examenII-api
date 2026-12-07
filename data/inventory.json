@@ -1,12 +1,21 @@
 [
   {
-    "id": "INV-042",
-    "barcode": "7441001234567",
-    "productName": "Monitor LED 24",
-    "category": "Electrónica",
-    "currentStock": 5,
-    "minStock": 10,
-    "warehouse": "Bodega Central San José",
-    "lowStockAlert": true
+    "id": "909990111",
+    "name": "Lucía",
+    "firstName": "Mora",
+    "lastName": "Salazar",
+    "phone": "85554433",
+    "email": "lucia@gmail.com",
+    "address": "Cartago, La Unión",
+    "productCode": "PROD-102",
+    "productName": "Teclado Mecánico RGB",
+    "quantity": 50,
+    "supplier": "Logitech CR",
+    "unitCost": 25000,
+    "dateTime": "2025-03-29 09:00",
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

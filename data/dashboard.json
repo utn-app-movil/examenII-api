@@ -1,10 +1,18 @@
 [
   {
-    "id": "DASH-005",
-    "name": "Laura Gómez",
-    "contributionsTotal": 450,
+    "id": "404440555",
+    "name": "Laura",
+    "firstName": "Gómez",
+    "lastName": "Araya",
+    "phone": "88776655",
+    "email": "laura@gmail.com",
+    "address": "Heredia, Belén",
+    "contributionsTotal": 450000,
     "month": 3,
     "year": 2025,
-    "contributionType": "Ordinario"
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

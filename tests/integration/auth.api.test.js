@@ -11,26 +11,13 @@ afterEach(() => { process.env.AUTH_REQUIRED = 'true'; });
 
 describe('POST /api/auth/login', () => {
 
-    test('200 with token, user and session catalogs (spec response inside the envelope)', async () => {
+    test('200 with only token and user: no exchange rates or territory', async () => {
         const res = await request(app).post('/api/auth/login').send({ username: 'estudiante@utn.ac.cr', password: 'Password123!' });
 
         expect(res.status).toBe(200);
         expect(res.body).toMatchObject({ responseCode: 'LOGIN_SUCCESS', message: 'Inicio de sesión exitoso.' });
+        expect(Object.keys(res.body.data)).toEqual(['token', 'user']);
         expect(res.body.data.user).toEqual({ id: 'USR-001', name: 'Juan Pérez', email: 'estudiante@utn.ac.cr', role: 'ADMIN' });
-        expect(res.body.data.catalogs.currencies).toEqual([
-            { code: 'CRC', name: 'Colón Costarricense', rate: 1 },
-            { code: 'USD', name: 'Dólar Estadounidense', rate: 515.5 },
-            { code: 'EUR', name: 'Euro', rate: 560.25 }
-        ]);
-        const { provinces } = res.body.data.catalogs;
-        expect(provinces).toHaveLength(7);
-        // nested like the specification: province -> cantons -> districts
-        expect(provinces[0]).toMatchObject({ id: '1', name: 'San José' });
-        expect(provinces[0].cantons[0]).toMatchObject({ id: '101', name: 'San José Central' });
-        expect(provinces[0].cantons[0].districts.slice(0, 2)).toEqual([{ id: '10101', name: 'Carmen' }, { id: '10102', name: 'Merced' }]);
-        expect(provinces[0].cantons[1].districts[0]).toEqual({ id: '10201', name: 'Escazú Centro' });
-        expect(provinces[1].cantons[0]).toMatchObject({ id: '201', name: 'Alajuela Central' });
-        expect(provinces[1].cantons[0].districts.slice(0, 2)).toEqual([{ id: '20101', name: 'Alajuela' }, { id: '20102', name: 'San José' }]);
         expect(res.body.data.token.split('.')).toHaveLength(3);
     });
 

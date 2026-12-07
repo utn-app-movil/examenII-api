@@ -1,88 +1,96 @@
-const { text } = require('./helpers');
-const { currentYear } = require('../utils/dateUtils');
+const { text, personFields, personFilters } = require('./helpers');
+const { sameText } = require('../utils/textUtils');
 
 module.exports = {
     key: 'books',
     path: 'books',
     activity: 'Lib',
-    title: 'Biblioteca y libros',
-    schemaName: 'Book',
-    idPrefix: 'LIB',
-    label: { singular: 'libro', plural: 'libros', gender: 'm' },
+    title: 'Reserva de libros',
+    schemaName: 'BookReservation',
+    label: { singular: 'reserva de libros', plural: 'reservas de libros', gender: 'f' },
 
     fields: {
-        title: text('Título.', { maxLength: 255 }),
-        author: text('Autor.'),
-        genre: text('Género literario (DropdownList, tbl_generos_literarios).'),
-        isbn: { type: 'string', required: true, pattern: /^(?:(?:\d[- ]?){9}[\dX]|(?:\d[- ]?){12}\d)$/i, patternMessage: 'ISBN inválido (10 o 13 dígitos, guiones opcionales).', description: 'ISBN-10 o ISBN-13.' },
-        pages: { type: 'integer', required: true, gt: 0, description: 'Número de páginas (> 0).' },
-        publishYear: { type: 'integer', required: true, min: 1500, max: () => currentYear(), description: 'Año de publicación, entre 1500 y el año actual.' },
-        loanDays: { type: 'integer', computed: true, description: 'Días de préstamo sugeridos según el género (tbl_politica_prestamo).' }
+        ...personFields('del lector'),
+        reservedBooks: { type: 'array', required: true, minItems: 1, description: 'Libros seleccionados (chkBook1, chkBook2, chkBook3; tbl_libros); al menos uno.' },
+        branch: text('Sede / sucursal de biblioteca (txtBranch, tbl_sedes_biblioteca).'),
+        resDate: { type: 'datetime', required: true, description: 'Fecha de reserva (txtResDate, YYYY-MM-DD HH:mm).' },
+        retDate: { type: 'datetime', required: true, description: 'Fecha máxima de devolución (txtRetDate, YYYY-MM-DD HH:mm), posterior a resDate y dentro del plazo de la sede.' }
     },
 
     catalog: {
-        literaryGenres: {
-            table: 'tbl_generos_literarios',
-            description: 'Géneros literarios.',
+        branches: {
+            table: 'tbl_sedes_biblioteca',
+            description: 'Sedes de biblioteca con el plazo máximo de préstamo (días).',
             data: [
-                { id: 'GEN-01', name: 'Novela' },
-                { id: 'GEN-02', name: 'Cuento' },
-                { id: 'GEN-03', name: 'Poesía' },
-                { id: 'GEN-04', name: 'Ensayo' },
-                { id: 'GEN-05', name: 'Ciencia ficción' },
-                { id: 'GEN-06', name: 'Historia' },
-                { id: 'GEN-07', name: 'Infantil' },
-                { id: 'GEN-08', name: 'Técnico' }
+                { id: 'SBI-01', name: 'Sede Central Alajuela', maxLoanDays: 15 },
+                { id: 'SBI-02', name: 'Sede San Carlos', maxLoanDays: 10 },
+                { id: 'SBI-03', name: 'Sede Pacífico', maxLoanDays: 10 },
+                { id: 'SBI-04', name: 'Sede Atenas', maxLoanDays: 7 },
+                { id: 'SBI-05', name: 'Sede Guanacaste', maxLoanDays: 10 }
             ]
-        },
-        loanPolicies: {
-            table: 'tbl_politica_prestamo',
-            description: 'Días de préstamo por género.',
+        }
+    },
+
+    // Reference data: validated by the API, not a Room table of the Activity (not returned by /catalog)
+    reference: {
+        books: {
+            table: 'tbl_libros',
+            description: 'Libros que se pueden reservar (chkBook1, chkBook2, chkBook3).',
             data: [
-                { genre: 'Novela', loanDays: 15 },
-                { genre: 'Cuento', loanDays: 10 },
-                { genre: 'Poesía', loanDays: 10 },
-                { genre: 'Ensayo', loanDays: 15 },
-                { genre: 'Ciencia ficción', loanDays: 15 },
-                { genre: 'Historia', loanDays: 20 },
-                { genre: 'Infantil', loanDays: 7 },
-                { genre: 'Técnico', loanDays: 30 }
+                { id: 'LIB-01', title: 'Don Quijote', checkBox: 'chkBook1' },
+                { id: 'LIB-02', title: 'Cien Años de Soledad', checkBox: 'chkBook2' },
+                { id: 'LIB-03', title: 'Mamita Yunai', checkBox: 'chkBook3' }
             ]
         }
     },
 
     filters: {
-        genre: { field: 'genre', op: 'eq', description: 'Género.' },
-        author: { field: 'author', op: 'contains', description: 'Autor (contiene).' },
-        title: { field: 'title', op: 'contains', description: 'Título (contiene).' }
+        ...personFilters(),
+        branch: { field: 'branch', op: 'eq', description: 'Sede.' },
+        book: { op: 'custom', type: 'string', description: 'Reservas que incluyen el libro.', test: (e, value) => (e.reservedBooks || []).some(b => sameText(b, value)) },
+        resDate: { field: 'resDate', op: 'date', description: 'Día de la reserva (YYYY-MM-DD).' }
     },
 
-    sort: [['title', 'asc']],
+    sort: [['resDate', 'desc']],
 
     businessRules: [
-        ['publishYear debe estar entre 1500 y el año actual; pages > 0.', 'VALIDATION_ERROR'],
-        ['genre es requerido y debe existir en tbl_generos_literarios.', 'GENRE_NOT_FOUND'],
-        ['loanDays se toma de tbl_politica_prestamo según el género (calculado).', null]
+        ['Debe seleccionar al menos un libro.', 'VALIDATION_ERROR'],
+        ['Cada libro debe existir en tbl_libros.', 'BOOK_NOT_FOUND'],
+        ['branch debe existir en tbl_sedes_biblioteca.', 'BRANCH_NOT_FOUND'],
+        ['retDate debe ser posterior a resDate.', 'RETURN_DATE_BEFORE_RESERVATION'],
+        ['retDate no puede superar resDate + maxLoanDays de la sede.', 'LOAN_PERIOD_EXCEEDED']
     ],
 
     rules(e, ctx) {
-        e.genre = ctx.lookup('literaryGenres', e.genre, {
-            code: 'GENRE_NOT_FOUND', message: `El género '${e.genre}' no existe.`
-        }).name;
-    },
+        e.reservedBooks = e.reservedBooks.map(title => ctx.lookup('books', title, {
+            by: 'title', code: 'BOOK_NOT_FOUND', message: `El libro '${title}' no existe.`
+        }).title);
 
-    compute(e, ctx) {
-        e.loanDays = ctx.catalog.loanPolicies.find(p => p.genre === e.genre).loanDays;
+        const branch = ctx.lookup('branches', e.branch, {
+            code: 'BRANCH_NOT_FOUND', message: `La sede '${e.branch}' no existe.`
+        });
+        e.branch = branch.name;
+
+        if (e.retDate <= e.resDate) {
+            ctx.fail('RETURN_DATE_BEFORE_RESERVATION', 'La fecha de devolución debe ser posterior a la de reserva.');
+        }
+        const days = (Date.parse(e.retDate.replace(' ', 'T')) - Date.parse(e.resDate.replace(' ', 'T'))) / 86400000;
+        if (days > branch.maxLoanDays) {
+            ctx.fail('LOAN_PERIOD_EXCEEDED', `El plazo máximo de préstamo en ${branch.name} es de ${branch.maxLoanDays} días.`);
+        }
     },
 
     example: {
-        id: 'LIB-901',
-        title: 'Cien Años de Soledad',
-        author: 'Gabriel García Márquez',
-        genre: 'Novela',
-        isbn: '978-0307474728',
-        pages: 417,
-        publishYear: 1967,
-        loanDays: 15
+        id: '110001122',
+        name: 'Gabriel',
+        firstName: 'Mora',
+        lastName: 'Soto',
+        phone: '86665544',
+        email: 'gabriel@gmail.com',
+        address: 'San José, Tibás',
+        reservedBooks: ['Don Quijote', 'Cien Años de Soledad'],
+        branch: 'Sede Central Alajuela',
+        resDate: '2025-01-10 10:00',
+        retDate: '2025-01-17 10:00'
     }
 };

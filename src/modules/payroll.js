@@ -1,4 +1,4 @@
-const { text, exchangeRatesCatalog } = require('./helpers');
+const { text, personFields, personFilters } = require('./helpers');
 const { round2 } = require('../utils/numberUtils');
 
 module.exports = {
@@ -7,22 +7,21 @@ module.exports = {
     activity: 'Pay',
     title: 'Planilla y salarios',
     schemaName: 'PayrollPayment',
-    idPrefix: 'PAY',
     label: { singular: 'pago de salario', plural: 'pagos de salario', gender: 'm' },
 
     fields: {
-        employeeName: text('Nombre del empleado.'),
-        position: text('Puesto (tbl_puestos).'),
-        grossSalary: { type: 'number', required: true, gt: 0, description: 'Salario bruto.' },
-        extraHours: { type: 'number', required: false, default: 0, min: 0, description: 'Horas extra (>= 0).' },
-        deductions: { type: 'number', computed: true, description: 'Suma de los % de ley activos (tbl_porcentajes_ley) sobre grossSalary.' },
-        netSalary: { type: 'number', computed: true, description: 'grossSalary + extraHours * tarifaExtra - deductions.' }
+        ...personFields('del empleado'),
+        position: text('Puesto de trabajo (spnPosition / txtPosition, tbl_puestos).'),
+        grossSalary: { type: 'number', required: true, gt: 0, description: 'Salario bruto (txtGrossSalary).' },
+        extraHours: { type: 'number', required: false, default: 0, min: 0, description: 'Horas extra (txtExtraHours), >= 0.' },
+        deductions: { type: 'number', computed: true, description: 'Deducciones de ley (txtDeductions): grossSalary * suma de los % activos de tbl_porcentajes_ley.' },
+        netSalary: { type: 'number', computed: true, description: 'Salario neto (txtNetSalary): grossSalary + extraHours * tarifa por hora extra del puesto - deductions.' }
     },
 
     catalog: {
         positions: {
             table: 'tbl_puestos',
-            description: 'Puestos con su tarifa por hora extra.',
+            description: 'Puestos con su tarifa por hora extra (colones).',
             data: [
                 { id: 'PUE-01', name: 'Desarrollador Junior', overtimeRate: 5000.00 },
                 { id: 'PUE-02', name: 'Desarrollador Senior', overtimeRate: 10000.00 },
@@ -39,18 +38,17 @@ module.exports = {
                 { code: 'CCSS', name: 'CCSS (SEM 5.50% + IVM 4.17% + LPT 1.00%)', percentage: 10.67, active: true },
                 { code: 'RENTA', name: 'Impuesto sobre la renta', percentage: 10.00, active: false }
             ]
-        },
-        exchangeRates: exchangeRatesCatalog
+        }
     },
 
     filters: {
+        ...personFilters(),
         position: { field: 'position', op: 'eq', description: 'Puesto.' },
         minSalary: { field: 'grossSalary', op: 'gte', description: 'Salario bruto mínimo.' },
-        maxSalary: { field: 'grossSalary', op: 'lte', description: 'Salario bruto máximo.' },
-        employeeName: { field: 'employeeName', op: 'contains', description: 'Empleado (contiene).' }
+        maxSalary: { field: 'grossSalary', op: 'lte', description: 'Salario bruto máximo.' }
     },
 
-    sort: [['employeeName', 'asc']],
+    sort: [['name', 'asc']],
 
     businessRules: [
         ['extraHours debe ser mayor o igual a 0.', 'VALIDATION_ERROR'],
@@ -76,11 +74,16 @@ module.exports = {
     },
 
     example: {
-        id: 'PAY-801',
-        employeeName: 'Esteban Vargas',
+        id: '554440333',
+        name: 'Esteban',
+        firstName: 'Vargas',
+        lastName: 'Solano',
+        phone: '88889900',
+        email: 'esteban.vargas@empresa.com',
+        address: 'Cartago, Tres Ríos',
         position: 'Desarrollador Senior',
         grossSalary: 1200000.00,
-        extraHours: 5,
+        extraHours: 5.0,
         deductions: 128040.00,
         netSalary: 1121960.00
     }

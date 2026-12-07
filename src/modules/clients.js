@@ -1,4 +1,4 @@
-const { text, territoryCatalogs, resolveLocation, RULE } = require('./helpers');
+const { text, personFields, personFilters, territoryCatalogs, resolveLocation, RULE } = require('./helpers');
 const { sameText } = require('../utils/textUtils');
 
 module.exports = {
@@ -7,41 +7,39 @@ module.exports = {
     activity: 'Cli',
     title: 'Clientes empresa',
     schemaName: 'Client',
-    idPrefix: 'CLI',
     label: { singular: 'cliente', plural: 'clientes', gender: 'm' },
 
     fields: {
-        companyName: text('Nombre de la empresa.'),
-        corporateId: { type: 'string', required: true, pattern: /^\d{10}$/, patternMessage: 'La cédula jurídica debe tener exactamente 10 dígitos.', description: 'Cédula jurídica (10 dígitos).' },
-        province: text('Provincia (tbl_provincias).'),
-        canton: text('Cantón de la provincia (tbl_cantones).'),
-        district: text('Distrito del cantón (tbl_distritos).'),
-        services: { type: 'array', required: true, minItems: 1, description: 'Servicios contratados (tbl_servicios), al menos uno.' }
+        ...personFields('de la persona contacto', { addressLabel: 'Dirección detallada (txtAddress).' }),
+        companyName: text('Razón social (txtCompanyName).'),
+        corporateId: { type: 'string', required: true, pattern: /^\d{10}$/, patternMessage: 'Debe tener 10 dígitos.', description: 'Cédula jurídica de 10 dígitos (txtCorporateId), única.' },
+        province: text('Provincia (spnProvince, tbl_provincias).'),
+        canton: text('Cantón de la provincia (spnCanton, tbl_cantones).'),
+        district: text('Distrito del cantón (spnDistrict, tbl_distritos).'),
+        services: { type: 'array', required: true, minItems: 1, description: 'Servicios contratados (chkConsulting, chkSupport, chkDev, chkMaint; tbl_servicios); al menos uno.' }
     },
 
     catalog: {
         ...territoryCatalogs,
         services: {
             table: 'tbl_servicios',
-            description: 'Servicios que se pueden contratar (CheckBoxes).',
+            description: 'Servicios que puede contratar un cliente (CheckBoxes).',
             data: [
-                { id: 'SRV-01', name: 'Consultoría' },
-                { id: 'SRV-02', name: 'Soporte' },
-                { id: 'SRV-03', name: 'Desarrollo' },
-                { id: 'SRV-04', name: 'Mantenimiento' }
+                { id: 'SRV-01', name: 'Consultoría', checkBox: 'chkConsulting' },
+                { id: 'SRV-02', name: 'Soporte', checkBox: 'chkSupport' },
+                { id: 'SRV-03', name: 'Desarrollo', checkBox: 'chkDev' },
+                { id: 'SRV-04', name: 'Mantenimiento', checkBox: 'chkMaint' }
             ]
         }
     },
 
     filters: {
+        ...personFilters(),
+        companyName: { field: 'companyName', op: 'contains', description: 'Razón social (contiene).' },
         province: { field: 'province', op: 'eq', description: 'Provincia.' },
         canton: { field: 'canton', op: 'eq', description: 'Cantón.' },
         district: { field: 'district', op: 'eq', description: 'Distrito.' },
-        companyName: { field: 'companyName', op: 'contains', description: 'Nombre de la empresa (contiene).' },
-        service: {
-            op: 'custom', type: 'string', description: 'Clientes que contrataron este servicio.',
-            test: (client, value) => client.services.some(service => sameText(service, value))
-        }
+        service: { op: 'custom', type: 'string', description: 'Clientes que contrataron el servicio.', test: (e, value) => (e.services || []).some(s => sameText(s, value)) }
     },
 
     sort: [['companyName', 'asc']],
@@ -51,12 +49,12 @@ module.exports = {
     ],
 
     businessRules: [
-        ['corporateId es requerida y debe tener exactamente 10 dígitos.', 'VALIDATION_ERROR'],
         RULE.province,
         RULE.canton,
         RULE.district,
-        ['Debe seleccionar al menos un servicio, y cada servicio debe existir en tbl_servicios.', 'SERVICE_NOT_FOUND'],
-        ['La cédula jurídica no se puede repetir.', 'CORPORATE_ID_DUPLICATE', 409]
+        ['Debe seleccionar al menos un servicio.', 'VALIDATION_ERROR'],
+        ['Cada servicio debe existir en tbl_servicios.', 'SERVICE_NOT_FOUND'],
+        ['corporateId es único.', 'CORPORATE_ID_DUPLICATE', 409]
     ],
 
     rules(e, ctx) {
@@ -68,7 +66,13 @@ module.exports = {
     },
 
     example: {
-        id: 'CLI-501',
+        id: '303330444',
+        name: 'Juan',
+        firstName: 'Pérez',
+        lastName: 'Gómez',
+        phone: '22334455',
+        email: 'contacto@techcr.com',
+        address: 'De la iglesia 100m norte',
         companyName: 'Tech Solutions CR',
         corporateId: '3101123456',
         province: 'San José',

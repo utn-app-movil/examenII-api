@@ -1,4 +1,4 @@
-const { text, territoryCatalogs, resolveLocation, RULE } = require('./helpers');
+const { text, personFields, personFilters, territoryCatalogs, resolveLocation, RULE } = require('./helpers');
 const { round2 } = require('../utils/numberUtils');
 
 module.exports = {
@@ -7,19 +7,19 @@ module.exports = {
     activity: 'Wat',
     title: 'Lecturas de agua',
     schemaName: 'WaterReading',
-    idPrefix: 'WAT',
     label: { singular: 'lectura de agua', plural: 'lecturas de agua', gender: 'f' },
 
     fields: {
-        meterNumber: text('Número de medidor.', { upper: true }),
+        ...personFields('del abonado', { addressLabel: 'Dirección del abonado (txtAddress).' }),
         province: text('Provincia (spnProvince, tbl_provincias).'),
         canton: text('Cantón de la provincia (spnCanton, tbl_cantones).'),
         district: text('Distrito del cantón (spnDistrict, tbl_distritos).'),
-        sector: text('Sector del medidor (spnSector, tbl_sectores_medidor), de la provincia seleccionada.'),
-        previousReading: { type: 'number', required: true, min: 0, description: 'Lectura anterior (m³).' },
-        currentReading: { type: 'number', required: true, min: 0, description: 'Lectura actual (m³), >= previousReading.' },
-        consumptionM3: { type: 'number', computed: true, description: 'currentReading - previousReading.' },
-        estimatedCost: { type: 'number', computed: true, description: 'consumptionM3 * tarifa por m³ de la provincia (tbl_tarifa_m3).' }
+        sector: text('Sector (spnSector, tbl_sectores_medidor), de la provincia seleccionada.'),
+        meterNumber: text('Número de medidor (txtMeterNumber), único.', { upper: true, maxLength: 30 }),
+        previousReading: { type: 'integer', required: true, min: 0, description: 'Lectura anterior en m³ (txtPreviousReading).' },
+        currentReading: { type: 'integer', required: true, min: 0, description: 'Lectura actual en m³ (txtCurrentReading), >= previousReading.' },
+        consumptionM3: { type: 'integer', computed: true, description: 'Consumo en m³ (txtConsumptionM3): currentReading - previousReading.' },
+        estimatedCost: { type: 'number', computed: true, description: 'Monto estimado (txtEstimatedCost): consumptionM3 * tarifa por m³ de la provincia (tbl_tarifa_m3).' }
     },
 
     catalog: {
@@ -36,7 +36,11 @@ module.exports = {
                 { province: 'Puntarenas', ratePerM3: 580.00 },
                 { province: 'Limón', ratePerM3: 530.00 }
             ]
-        },
+        }
+    },
+
+    // Reference data: validated by the API, not a Room table of the Activity (not returned by /catalog)
+    reference: {
         meterSectors: {
             table: 'tbl_sectores_medidor',
             description: 'Sectores de medidores por provincia.',
@@ -55,6 +59,7 @@ module.exports = {
     },
 
     filters: {
+        ...personFilters(),
         province: { field: 'province', op: 'eq', description: 'Provincia.' },
         canton: { field: 'canton', op: 'eq', description: 'Cantón.' },
         district: { field: 'district', op: 'eq', description: 'Distrito.' },
@@ -64,6 +69,10 @@ module.exports = {
 
     sort: [['meterNumber', 'asc']],
 
+    unique: [
+        { fields: ['meterNumber'], code: 'METER_NUMBER_DUPLICATE', message: 'Ya existe una lectura con ese número de medidor.' }
+    ],
+
     businessRules: [
         RULE.province,
         RULE.canton,
@@ -72,6 +81,7 @@ module.exports = {
         ['El sector debe pertenecer a la provincia seleccionada.', 'SECTOR_PROVINCE_MISMATCH'],
         ['currentReading debe ser mayor o igual a previousReading.', 'READING_LOWER_THAN_PREVIOUS'],
         ['Debe existir una tarifa para la provincia (tbl_tarifa_m3).', 'WATER_RATE_NOT_FOUND'],
+        ['meterNumber es único.', 'METER_NUMBER_DUPLICATE', 409],
         ['consumptionM3 = currentReading - previousReading; estimatedCost = consumptionM3 * tarifa (calculados).', null]
     ],
 
@@ -96,17 +106,23 @@ module.exports = {
 
     compute(e, ctx) {
         const { ratePerM3 } = ctx.catalog.m3Rates.find(r => r.province === e.province);
-        e.consumptionM3 = round2(e.currentReading - e.previousReading);
+        e.consumptionM3 = e.currentReading - e.previousReading;
         e.estimatedCost = round2(e.consumptionM3 * ratePerM3);
     },
 
     example: {
-        id: 'WAT-882',
-        meterNumber: 'MED-00948',
+        id: '876660777',
+        name: 'Alonso',
+        firstName: 'Navarro',
+        lastName: 'Vargas',
+        phone: '81110022',
+        email: 'alonso@gmail.com',
+        address: 'Alajuela, San Antonio',
         province: 'Alajuela',
         canton: 'Alajuela Central',
         district: 'Alajuela',
         sector: 'Sector Norte - Alajuela',
+        meterNumber: 'MED-00948',
         previousReading: 1250,
         currentReading: 1285,
         consumptionM3: 35,

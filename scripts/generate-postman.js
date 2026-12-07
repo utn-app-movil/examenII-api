@@ -71,14 +71,13 @@ function authFolder() {
             request('Login', 'POST', '/api/auth/login', {
                 noAuth: true,
                 body: { username: 'estudiante@utn.ac.cr', password: 'Password123!' },
-                description: 'Devuelve token, usuario y catálogos globales: tipos de cambio (tbl_tasas_cambio) y la jerarquía provincias -> cantones -> distritos (tbl_provincias, tbl_cantones, tbl_distritos). Guarda el token en {{token}}.',
+                description: 'Devuelve solo la sesión (token y usuario, Room user_session). Los tipos de cambio y el territorio los devuelve el catálogo de cada módulo que los necesita. Guarda el token en {{token}} y el id del usuario en {{userId}}.',
                 tests: expectResponse(200, 'LOGIN_SUCCESS', [
                     "pm.test('token JWT', () => pm.expect(body.data.token).to.match(/^[\\w-]+\\.[\\w-]+\\.[\\w-]+$/));",
                     "pm.test('usuario', () => pm.expect(body.data.user).to.eql({ id: 'USR-001', name: 'Juan Pérez', email: 'estudiante@utn.ac.cr', role: 'ADMIN' }));",
-                    "pm.test('tipos de cambio con nombre', () => pm.expect(body.data.catalogs.currencies[1]).to.eql({ code: 'USD', name: 'Dólar Estadounidense', rate: 515.5 }));",
-                    "pm.test('7 provincias con cantones y distritos', () => pm.expect(body.data.catalogs.provinces.length).to.eql(7));",
-                    "pm.test('San José Central / Carmen', () => pm.expect(body.data.catalogs.provinces[0].cantons[0].districts[0]).to.eql({ id: '10101', name: 'Carmen' }));",
-                    "pm.collectionVariables.set('token', body.data.token);"
+                    "pm.test('solo token y usuario (sin catálogos)', () => pm.expect(Object.keys(body.data)).to.eql(['token', 'user']));",
+                    "pm.collectionVariables.set('token', body.data.token);",
+                    "pm.collectionVariables.set('userId', body.data.user.id);"
                 ])
             }),
             request('Login - contraseña incorrecta', 'POST', '/api/auth/login', {
@@ -207,22 +206,38 @@ function moduleFolder(def, index) {
     const base = `/api/${def.path}`;
     const byId = `${base}/{{${idVar}}}`;
     const catalogKeys = Object.keys(def.catalog);
+    const catalogExtra = [
+        ...('provinces' in def.catalog ? [
+            "pm.test('territorio completo: 7 provincias, 84 cantones, 491 distritos', () => pm.expect([body.data.provinces.length, body.data.cantons.length, body.data.districts.length]).to.eql([7, 84, 491]));",
+            "pm.test('cantón con provinceId', () => pm.expect(body.data.cantons[0]).to.eql({ id: '101', provinceId: '1', name: 'San José Central' }));"
+        ] : []),
+        ...('exchangeRates' in def.catalog ? [
+            "pm.test('tipos de cambio (tbl_tasas_cambio)', () => pm.expect(body.data.exchangeRates.map(r => r.code)).to.eql(['CRC', 'USD', 'EUR']));",
+            "pm.test('USD con nombre y tasa', () => pm.expect(body.data.exchangeRates[1]).to.eql({ code: 'USD', name: 'Dólar Estadounidense', rate: 515.5 }));"
+        ] : [])
+    ];
 
     const items = [
         request('Catálogo maestro', 'GET', `${base}/catalog`, {
-            description: `Llamar al abrir ${def.activity}ListActivity / ${def.activity}CrudActivity y hacer @Upsert en Room: ${Object.values(def.catalog).map(c => c.table).join(', ')}.`,
+            description: `Llamar al abrir ${def.activity}ListActivity / ${def.activity}CrudActivity y hacer @Upsert en Room: ${Object.values(def.catalog).map(c => c.table).join(', ')}.${def.reference ? ` No incluye los datos de referencia que solo valida la API (${Object.values(def.reference).map(c => c.table).join(', ')}).` : ''}`,
             tests: expectResponse(200, 'CATALOG_FOUND', [
                 `pm.test('listas ${catalogKeys.join(', ')}', () => pm.expect(Object.keys(body.data)).to.eql(${js(catalogKeys)}));`,
-                `pm.test('listas con datos', () => ${js(catalogKeys)}.forEach(k => pm.expect(body.data[k].length).to.be.above(0)));`
+                `pm.test('listas con datos', () => ${js(catalogKeys)}.forEach(k => pm.expect(body.data[k].length).to.be.above(0)));`,
+                ...('exchangeRates' in def.catalog ? [] : ["pm.test('sin tipos de cambio', () => pm.expect('exchangeRates' in body.data).to.eql(false));"]),
+                ...catalogExtra
             ])
         }),
         request('Crear', 'POST', base, {
             body: s.create,
-            description: `Crea un registro válido y guarda su id en {{${idVar}}}.`,
+            description: `Crea un registro válido: id es la cédula de la persona (txtId) y createdBy el usuario logueado ({{userId}}, sección 1.5). Guarda el id en {{${idVar}}}.`,
             tests: expectResponse(201, 'RECORD_CREATED', [
-                `pm.test('id ${def.idPrefix}-NNN', () => pm.expect(body.data.id).to.match(/^${def.idPrefix}-\\d{3,}$/));`,
+                `pm.test('id = cédula enviada', () => pm.expect(body.data.id).to.eql('${s.create.id}'));`,
                 ...fieldChecks(s.expect),
-                `pm.collectionVariables.set('${idVar}', body.data.id);`
+                "pm.test('auditoría: createdBy = usuario del token', () => pm.expect(body.data.createdBy).to.eql(pm.collectionVariables.get('userId')));",
+                "pm.test('auditoría: createdAt con fecha y hora', () => pm.expect(body.data.createdAt).to.match(/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/));",
+                "pm.test('auditoría: sin actualizar', () => pm.expect([body.data.updatedBy, body.data.updatedAt]).to.eql([null, null]));",
+                `pm.collectionVariables.set('${idVar}', body.data.id);`,
+                `pm.collectionVariables.set('${idVar}CreatedAt', body.data.createdAt);`
             ])
         }),
         request('Listar', 'GET', base, {
@@ -236,6 +251,14 @@ function moduleFolder(def, index) {
                 `pm.test('incluye el creado', () => pm.expect(body.data.map(x => x.id)).to.include(pm.collectionVariables.get('${idVar}')));`
             ])
         }),
+        request('Listar creados por mí', 'GET', base, {
+            query: { createdBy: '{{userId}}' },
+            description: 'Filtro de auditoría disponible en todos los módulos: createdBy / updatedBy.',
+            tests: expectResponse(200, 'RECORDS_FOUND', [
+                `pm.test('incluye el creado', () => pm.expect(body.data.map(x => x.id)).to.include(pm.collectionVariables.get('${idVar}')));`,
+                "pm.test('todos creados por el usuario', () => pm.expect(body.data.filter(x => x.createdBy !== pm.collectionVariables.get('userId')).length).to.eql(0));"
+            ])
+        }),
         request('Obtener por id', 'GET', byId, {
             tests: expectResponse(200, 'RECORD_FOUND', [
                 `pm.test('mismo id', () => pm.expect(body.data.id).to.eql(pm.collectionVariables.get('${idVar}')));`
@@ -243,14 +266,30 @@ function moduleFolder(def, index) {
         }),
         request('Actualizar', 'PUT', byId, {
             body: s.update,
-            description: 'PUT parcial: los campos omitidos conservan su valor; los calculados se recalculan.',
-            tests: expectResponse(200, 'RECORD_UPDATED', fieldChecks(s.expectUpdate))
+            description: 'PUT parcial: los campos omitidos conservan su valor; los calculados se recalculan. createdBy (usuario logueado) es obligatorio y queda como updatedBy.',
+            tests: expectResponse(200, 'RECORD_UPDATED', [
+                ...fieldChecks(s.expectUpdate),
+                "pm.test('auditoría: updatedBy = usuario del token', () => pm.expect(body.data.updatedBy).to.eql(pm.collectionVariables.get('userId')));",
+                "pm.test('auditoría: updatedAt con fecha y hora', () => pm.expect(body.data.updatedAt).to.match(/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/));",
+                `pm.test('auditoría: createdAt no cambia', () => pm.expect(body.data.createdAt).to.eql(pm.collectionVariables.get('${idVar}CreatedAt')));`
+            ])
         }),
         request('Validación - cuerpo vacío', 'POST', base, {
             body: {},
             tests: expectResponse(400, 'VALIDATION_ERROR', [
-                "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));"
+                "pm.test('errores por campo', () => pm.expect(body.data.length).to.be.above(0));",
+                "pm.test('createdBy es obligatorio', () => pm.expect(body.data.map(e => e.field)).to.include('createdBy'));"
             ])
+        }),
+        request('Cédula ya registrada', 'POST', base, {
+            body: s.create,
+            description: 'El id es la cédula: no se puede registrar dos veces en el módulo.',
+            tests: expectResponse(409, 'RECORD_ALREADY_EXISTS')
+        }),
+        request('createdBy de otro usuario', 'PUT', byId, {
+            body: { ...s.update, createdBy: 'USR-999' },
+            description: 'createdBy debe ser el usuario del token.',
+            tests: expectResponse(400, 'CREATED_BY_MISMATCH')
         }),
         ...s.invalid.map(([name, body, status, code]) => request(`Regla - ${name}`, 'POST', base, {
             body,
@@ -285,6 +324,8 @@ const collection = {
             '',
             '- Variable `baseUrl` (por defecto http://localhost:3000).',
             '- Ejecutar primero **00. Autenticación / Login**: guarda `{{token}}`, usado como Bearer en toda la colección.',
+            '- El login también guarda `{{userId}}` (p. ej. USR-001): todo POST y PUT lo envía como `createdBy` (sección 1.5 de la especificación).',
+            '- El `id` de cada registro es la cédula de la persona: el POST la envía en el cuerpo y las demás operaciones la usan en la URL.',
             '- Cada carpeta de módulo se puede correr con el Collection Runner: crea su propio registro, prueba cada regla de negocio y lo elimina al final.',
             '- Las fechas relativas (`futureDate`, `pastDateTime`, ...) se calculan antes de cada request.'
         ].join('\n'),
@@ -294,6 +335,7 @@ const collection = {
     variable: [
         { key: 'baseUrl', value: 'http://localhost:3000' },
         { key: 'token', value: '' },
+        { key: 'userId', value: '' },
         ...placeholderVars.map(key => ({ key, value: '' })),
         ...modules.map(def => ({ key: `${camel(def.key)}Id`, value: '' }))
     ],

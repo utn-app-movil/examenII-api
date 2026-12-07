@@ -1,11 +1,19 @@
 [
   {
-    "id": "NTF-012",
+    "id": "443330222",
+    "name": "Admin",
+    "firstName": "Sistemas",
+    "lastName": "UTN",
+    "phone": "24355000",
+    "email": "soporte@utn.ac.cr",
+    "address": "Alajuela, Villa Bonita",
     "title": "Mantenimiento Programado",
-    "message": "El servidor estará fuera de línea de 2am a 4am.",
+    "message": "El servidor estará fuera de línea de 2am a 4am para actualización.",
     "priority": "Alta",
     "read": false,
-    "channel": "Push",
-    "createdAt": "2025-03-28 16:45"
+    "createdBy": "SYSTEM",
+    "createdAt": "2026-12-07 12:18:56",
+    "updatedBy": null,
+    "updatedAt": null
   }
 ]

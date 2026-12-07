@@ -1,73 +1,87 @@
-const { currencies } = require('../data/shared');
-const { exchangeRatesCatalog } = require('./helpers');
-const { round, round2 } = require('../utils/numberUtils');
+const { text, personFields, personFilters, exchangeRatesCatalog } = require('./helpers');
+const { currencies, banks } = require('../data/shared');
+const { round2 } = require('../utils/numberUtils');
 
 module.exports = {
     key: 'exchanges',
     path: 'exchanges',
     activity: 'Exch',
     title: 'Cambio de divisas',
-    schemaName: 'Exchange',
-    idPrefix: 'EXC',
-    label: { singular: 'transacción de cambio', plural: 'transacciones de cambio', gender: 'f' },
+    schemaName: 'CurrencyExchange',
+    label: { singular: 'transacción de divisas', plural: 'transacciones de divisas', gender: 'f' },
 
     fields: {
-        originCurrency: { type: 'string', required: true, upper: true, description: 'Moneda origen (tbl_monedas).' },
-        targetCurrency: { type: 'string', required: true, upper: true, description: 'Moneda destino (tbl_monedas).' },
-        amountOriginal: { type: 'number', required: true, gt: 0, description: 'Monto en la moneda origen.' },
-        exchangeRate: { type: 'number', computed: true, description: 'Tasa aplicada (colones por unidad de la moneda extranjera).' },
-        amountConverted: { type: 'number', computed: true, description: 'Monto convertido, redondeado a 2 decimales.' }
+        ...personFields('del cliente'),
+        exchangeRate: { type: 'number', computed: true, description: 'Tasa oficial de la moneda (txtExchangeRate, tbl_tasas_cambio).' },
+        amountToExchange: { type: 'number', required: true, gt: 0, description: 'Monto a cambiar en la moneda seleccionada (txtAmountToExchange).' },
+        currencyType: text('Moneda (spnCurrencyType, tbl_monedas); distinta de CRC.', { upper: true }),
+        bank: text('Banco (spnBank, tbl_bancos).'),
+        totalAmountToPay: { type: 'number', computed: true, description: 'amountToExchange * exchangeRate, en colones (txtTotalAmountToPay).' },
+        dateTime: { type: 'datetime', required: true, description: 'Fecha y hora de la operación (txtDateTime, YYYY-MM-DD HH:mm).' }
     },
 
     catalog: {
         exchangeRates: exchangeRatesCatalog,
         currencies: {
             table: 'tbl_monedas',
-            description: 'Monedas disponibles (DropdownLists de moneda origen / destino).',
+            description: 'Monedas (spnCurrencyType).',
             data: currencies
+        },
+        banks: {
+            table: 'tbl_bancos',
+            description: 'Bancos (spnBank).',
+            data: banks
         }
     },
 
     filters: {
-        originCurrency: { field: 'originCurrency', op: 'eq', description: 'Moneda origen.' },
-        targetCurrency: { field: 'targetCurrency', op: 'eq', description: 'Moneda destino.' }
+        ...personFilters(),
+        currencyType: { field: 'currencyType', op: 'eq', description: 'Moneda.' },
+        bank: { field: 'bank', op: 'eq', description: 'Banco.' },
+        date: { field: 'dateTime', op: 'date', description: 'Día de la operación (YYYY-MM-DD).' }
     },
 
+    sort: [['dateTime', 'desc']],
+
     businessRules: [
-        ['originCurrency y targetCurrency deben existir en tbl_monedas.', 'CURRENCY_NOT_FOUND'],
-        ['La moneda origen y destino deben ser distintas.', 'SAME_CURRENCY'],
-        ['CRC -> USD: amountOriginal / tasa. USD -> CRC: amountOriginal * tasa. En general: amountOriginal * tasa(origen) / tasa(destino). Resultado a 2 decimales.', null]
+        ['currencyType debe existir en tbl_monedas y no puede ser CRC (moneda base).', 'CURRENCY_NOT_FOUND'],
+        ['bank debe existir en tbl_bancos.', 'BANK_NOT_FOUND'],
+        ['exchangeRate = tasa oficial de currencyType en tbl_tasas_cambio (calculado).', null],
+        ['totalAmountToPay = amountToExchange * exchangeRate (calculado).', null]
     ],
 
     rules(e, ctx) {
-        for (const field of ['originCurrency', 'targetCurrency']) {
-            e[field] = ctx.lookup('currencies', e[field], {
-                by: 'code', code: 'CURRENCY_NOT_FOUND', message: `La moneda '${e[field]}' no existe.`
-            }).code;
+        const currency = ctx.lookup('currencies', e.currencyType, {
+            by: ['code', 'name'], code: 'CURRENCY_NOT_FOUND', message: `La moneda '${e.currencyType}' no existe.`
+        });
+        if (currency.code === 'CRC') {
+            ctx.fail('CURRENCY_NOT_FOUND', 'Seleccione una moneda extranjera (CRC es la moneda base).');
         }
-        if (e.originCurrency === e.targetCurrency) {
-            ctx.fail('SAME_CURRENCY', 'La moneda origen y la moneda destino deben ser distintas.');
-        }
+        e.currencyType = currency.code;
+
+        e.bank = ctx.lookup('banks', e.bank, {
+            by: ['name', 'code'], code: 'BANK_NOT_FOUND', message: `El banco '${e.bank}' no existe.`
+        }).name;
     },
 
     compute(e, ctx) {
-        const rate = code => ctx.catalog.exchangeRates.find(r => r.code === code).rate;
-        const origin = rate(e.originCurrency);
-        const target = rate(e.targetCurrency);
-
-        if (e.originCurrency === 'CRC') e.exchangeRate = target;
-        else if (e.targetCurrency === 'CRC') e.exchangeRate = origin;
-        else e.exchangeRate = round(origin / target, 6);
-
-        e.amountConverted = round2(e.amountOriginal * origin / target);
+        e.exchangeRate = ctx.catalog.exchangeRates.find(r => r.code === e.currencyType).rate;
+        e.totalAmountToPay = round2(e.amountToExchange * e.exchangeRate);
     },
 
     example: {
-        id: 'EXC-302',
-        originCurrency: 'CRC',
-        targetCurrency: 'USD',
-        amountOriginal: 51550.00,
+        id: '707770888',
+        name: 'Mario',
+        firstName: 'Jiménez',
+        lastName: 'Rojas',
+        phone: '89998877',
+        email: 'mario@gmail.com',
+        address: 'San José, Moravia',
         exchangeRate: 515.50,
-        amountConverted: 100.00
+        amountToExchange: 100.00,
+        currencyType: 'USD',
+        bank: 'BAC Credomatic',
+        totalAmountToPay: 51550.00,
+        dateTime: '2025-03-15 10:00'
     }
 };

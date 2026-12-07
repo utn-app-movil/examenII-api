@@ -1,26 +1,25 @@
-const { text } = require('./helpers');
+const { text, personFields, personFilters } = require('./helpers');
 
 module.exports = {
     key: 'insurance-payments',
     path: 'insurance-payments',
     activity: 'Payen',
     title: 'Pagos de pólizas de seguro',
-    schemaName: 'InsurancePolicy',
-    idPrefix: 'INS',
-    label: { singular: 'póliza', plural: 'pólizas', gender: 'f' },
+    schemaName: 'InsurancePayment',
+    label: { singular: 'póliza de seguro', plural: 'pólizas de seguro', gender: 'f' },
 
     fields: {
-        policyNumber: text('Número de póliza, único.', { upper: true }),
-        insuredName: text('Nombre del asegurado.'),
-        insurer: text('Aseguradora (tbl_aseguradoras, código o nombre). Se guarda el código.'),
-        premium: { type: 'number', required: true, gt: 0, description: 'Prima; menor que coverage y al menos la prima base de la aseguradora.' },
-        coverage: { type: 'number', required: true, gt: 0, description: 'Monto total de cobertura; al menos la cobertura base de la aseguradora.' }
+        ...personFields('del asegurado'),
+        policyNumber: text('Número de póliza (txtPolicyNum), único.', { upper: true, maxLength: 30 }),
+        insurer: text('Aseguradora (spnInsurer, tbl_aseguradoras); se acepta el código o el nombre y se guarda el código.'),
+        premium: { type: 'number', required: true, gt: 0, description: 'Prima (txtPremium).' },
+        coverage: { type: 'number', required: true, gt: 0, description: 'Cobertura (txtCoverage).' }
     },
 
     catalog: {
         insurers: {
             table: 'tbl_aseguradoras',
-            description: 'Aseguradoras.',
+            description: 'Aseguradoras (spnInsurer).',
             data: [
                 { code: 'INS', name: 'Instituto Nacional de Seguros' },
                 { code: 'ASSA', name: 'ASSA Compañía de Seguros' },
@@ -43,8 +42,9 @@ module.exports = {
     },
 
     filters: {
+        ...personFilters(),
         insurer: { field: 'insurer', op: 'eq', description: 'Código de aseguradora.' },
-        insuredName: { field: 'insuredName', op: 'contains', description: 'Asegurado (contiene).' }
+        policyNumber: { field: 'policyNumber', op: 'contains', description: 'Número de póliza (contiene).' }
     },
 
     sort: [['policyNumber', 'asc']],
@@ -71,18 +71,23 @@ module.exports = {
         }
 
         const base = ctx.catalog.baseCoverages.find(b => b.insurer === e.insurer);
-        if (base && e.premium < base.minPremium) {
+        if (e.premium < base.minPremium) {
             ctx.fail('PREMIUM_BELOW_BASE', `La prima debe ser al menos ${base.minPremium} para ${e.insurer}.`);
         }
-        if (base && e.coverage < base.minCoverage) {
+        if (e.coverage < base.minCoverage) {
             ctx.fail('COVERAGE_BELOW_BASE', `La cobertura debe ser al menos ${base.minCoverage} para ${e.insurer}.`);
         }
     },
 
     example: {
-        id: 'INS-404',
+        id: '665550444',
+        name: 'Beatriz',
+        firstName: 'Castro',
+        lastName: 'Campos',
+        phone: '87771122',
+        email: 'beatriz@gmail.com',
+        address: 'San José, Desamparados',
         policyNumber: 'POL-99283',
-        insuredName: 'Beatriz Castro',
         insurer: 'INS',
         premium: 35000.00,
         coverage: 15000000.00

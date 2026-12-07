@@ -9,7 +9,7 @@ const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'examen2-storage-'));
 process.env.DATA_DIR = DATA_DIR;
 
 const fileManager = require('../../../src/utils/fileManager');
-const { createRepository, idNumber } = require('../../../src/repositories/crudRepository');
+const { createRepository } = require('../../../src/repositories/crudRepository');
 
 const file = name => path.join(DATA_DIR, name);
 const readJson = name => JSON.parse(fs.readFileSync(file(name), 'utf8'));
@@ -91,64 +91,38 @@ describe('fileManager', () => {
 
 describe('crudRepository', () => {
 
-    const repo = createRepository({ key: 'appointments', idPrefix: 'APP' });
+    const repo = createRepository({ key: 'appointments' });
 
-    const insert = (name = 't') => repo.transaction(async (records, tx) => {
-        const record = { id: await repo.nextId(records, tx), name };
+    const insert = (id, name = 't') => repo.transaction(async records => {
+        const record = { id, name };
         records.push(record);
         return record;
     });
 
-    test('stores data/<key>.json', () => {
+    test('stores data/<key>.json; ids are the cédulas sent (no sequences file)', async () => {
         expect(repo.fileName).toBe('appointments.json');
+        await insert('101110222');
+        expect(readJson('appointments.json')).toEqual([{ id: '101110222', name: 't' }]);
+        expect(fs.existsSync(file('sequences.json'))).toBe(false);
+        expect(repo.nextId).toBeUndefined();
     });
 
-    test('ids are PREFIX-001, PREFIX-002 and the counter is persisted per module', async () => {
-        expect((await insert()).id).toBe('APP-001');
-        expect((await insert()).id).toBe('APP-002');
-        expect(readJson('sequences.json')).toEqual({ appointments: 2 });
+    test('concurrent transactions do not lose records', async () => {
+        await Promise.all(Array.from({ length: 10 }, (_, i) => insert(`10000000${i}`)));
+        expect((await repo.findAll()).map(r => r.id).sort()).toEqual(Array.from({ length: 10 }, (_, i) => `10000000${i}`));
     });
 
-    test('ids are not reused after deleting the last record', async () => {
-        await insert();
-        await insert();
-        await repo.transaction(async records => { records.splice(1, 1); });
-
-        expect((await insert()).id).toBe('APP-003');
-    });
-
-    test('the counter never falls behind existing ids (seed / hand-edited files)', async () => {
-        fs.writeFileSync(file('appointments.json'), JSON.stringify([{ id: 'APP-040' }]));
-        fs.writeFileSync(file('sequences.json'), JSON.stringify({ appointments: 3, other: 7 }));
-
-        expect((await insert()).id).toBe('APP-041');
-        expect(readJson('sequences.json')).toEqual({ appointments: 41, other: 7 });
-    });
-
-    test('ids keep growing past 999', async () => {
-        fs.writeFileSync(file('sequences.json'), JSON.stringify({ appointments: 999 }));
-        expect((await insert()).id).toBe('APP-1000');
-    });
-
-    test('concurrent creates get distinct ids', async () => {
-        const created = await Promise.all(Array.from({ length: 10 }, () => insert()));
-        expect(new Set(created.map(r => r.id)).size).toBe(10);
-    });
-
-    test('findAll / findById', async () => {
-        await insert('a');
-        await insert('b');
+    test('findAll / findById (the id of the URL is a string)', async () => {
+        await insert('101110222', 'a');
+        await insert('202220333', 'b');
 
         expect(await repo.findAll()).toHaveLength(2);
-        expect((await repo.findById('APP-002')).name).toBe('b');
-        expect(await repo.findById('APP-009')).toBeNull();
+        expect((await repo.findById('202220333')).name).toBe('b');
+        expect((await repo.findById(202220333)).name).toBe('b');
+        expect(await repo.findById('999999999')).toBeNull();
     });
 
     test('findAll returns [] when the file does not exist', async () => {
         await expect(repo.findAll()).resolves.toEqual([]);
-    });
-
-    test.each([['APP-012', 12], ['DASH-5', 5], ['x', 0], [null, 0]])('idNumber(%p) = %p', (id, n) => {
-        expect(idNumber(id)).toBe(n);
     });
 });

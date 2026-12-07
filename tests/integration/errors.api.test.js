@@ -173,6 +173,16 @@ describe.each(modules.map(def => [def.path, def]))('/api/%s errors', (_, def) =>
         expect((await api.get(`${base}/${created.body.data.id}`)).body.data).toEqual(created.body.data);
     });
 
+    test('409 RECORD_ALREADY_EXISTS (POST with a registered cédula) and 400 CREATED_BY_MISMATCH (POST / PUT)', async () => {
+        const existing = await api.post(base).send(resolve(sample.create));
+        expectError(existing, 409, 'RECORD_ALREADY_EXISTS', base, 'post');
+        expect(existing.body.message).toContain(`'${sample.create.id}'`);
+
+        const other = { createdBy: 'USR-002' };
+        expectError(await api.post(base).send(resolve({ ...sample.create, ...other })), 400, 'CREATED_BY_MISMATCH', base, 'post');
+        expectError(await api.put(`${base}/${created.body.data.id}`).send(other), 400, 'CREATED_BY_MISMATCH', byId, 'put');
+    });
+
     test('every business rule error is documented with its status and code', async () => {
         for (const [, body, status, code] of sample.invalid) {
             expectError(await api.post(base).send(resolve(body)), status, code, base, 'post');
@@ -180,7 +190,7 @@ describe.each(modules.map(def => [def.path, def]))('/api/%s errors', (_, def) =>
     });
 
     test('404 RECORD_NOT_FOUND (GET, PUT, DELETE) with a message naming the id', async () => {
-        const id = `${def.idPrefix}-999`;
+        const id = samples.NOT_FOUND_ID;
         for (const method of ['get', 'put', 'delete']) {
             const res = await api[method](`${base}/${id}`).send({});
             expectError(res, 404, 'RECORD_NOT_FOUND', byId, method);
