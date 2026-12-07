@@ -60,6 +60,11 @@ Usuarios de prueba ([src/data/users.json](src/data/users.json), contraseñas con
 | `estudiante@utn.ac.cr` | `Password123!` | ADMIN |
 | `profesor@utn.ac.cr` | `Password123!` | USER |
 
+Además hay un usuario por estudiante (`USR-003` a `USR-050`, rol USER, campo `group`: "Grupo 1" o "Grupo 2").
+El usuario es `nombre.apellido@utn.ac.cr` (sin tildes; la ñ pasa a n), por ejemplo `jimena.acosta@utn.ac.cr`.
+Cada estudiante tiene una contraseña aleatoria propia. En el repositorio solo se guarda su hash. Las contraseñas en
+texto plano se entregan aparte, en `credenciales/usuarios-estudiantes.csv`, que no se versiona (está en `.gitignore`).
+
 Errores del login:
 
 | Caso | HTTP | Respuesta |

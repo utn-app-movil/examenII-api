@@ -12,5 +12,389 @@
     "email": "profesor@utn.ac.cr",
     "role": "USER",
     "passwordHash": "scrypt$a2c3456e50f6c1ad53dc4ededb2eb9fe$da4cc517c5e78789c9a070cfc2695c2f80d540f69620964bdb252fc7232ee202137e82a19040db77ffa99d5266de6e91de90c5c6d97daa511dece1fc1386c39b"
+  },
+  {
+    "id": "USR-003",
+    "name": "Jimena Acosta Araya",
+    "email": "jimena.acosta@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$208bfce2b02444340cf3291c74d15d8e$ab7f4ae325f3304361138af1129510ef385d9c6a29b69b410a97f6861bbf130316f0ec4c527b47afb4ca86b6076f9fe99f79b1af98da5b0dc5da31d9fa6d94e1"
+  },
+  {
+    "id": "USR-004",
+    "name": "Vernon Fabian Bolaños Araya",
+    "email": "vernon.bolanos@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$312c038c7f800fb19565a9a2a846c63b$0420d2d59bfc4e41872b2c53b7eac06e328538ebcdf028483539b780177fb0b35c7fc1b63948c1739baeef260057e9e0ff1885f44f3550010064bb6519ed67b0"
+  },
+  {
+    "id": "USR-005",
+    "name": "Saray Alexa Castillo Peraza",
+    "email": "saray.castillo@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$e1373c7fda0ca3ef554762b5599a856c$9d182402b7129bf63ec8f1dfef505ceb69072a51eb1d15a395a74cba79b257549a394643358e80bf58d251d107b3984f51301b9afe25c72a8ad6b70cabdbaf78"
+  },
+  {
+    "id": "USR-006",
+    "name": "Justin Nael Chavarria Lopez",
+    "email": "justin.chavarria@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$ee6caebd48ea649a17c56b06e0551ab1$52e513930a73f9e2a8e4ad1c641d86ebcba128c78d297fc504d421db19a0bf344abeaf3815f51d5ad53273bc9c492d61921e0941aa0a4ae68d84503952ac9287"
+  },
+  {
+    "id": "USR-007",
+    "name": "Eliana Maria Cordoba Mora",
+    "email": "eliana.cordoba@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$13fdecb7ba5259d4ea85a98556b33106$31d2988b8f3ba315652c35368e996d62f51dc23fd4d7f3505f54e3ead5346fb28555bf850bd5d8debc9689d00b644a9d781d9686ac085d9e9646c159f01af060"
+  },
+  {
+    "id": "USR-008",
+    "name": "Luis Angel Diaz Mora",
+    "email": "luis.diaz@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$ad25ec105d8621edcae0fda9f57a3b0b$86f57712ccbf3898ef02148619113ac589dee8fdfaed41b4776711bab47a037bb3bb10eb89914c9e275e4b871aaab4ce774381b133c56873111d056f5b0ca23a"
+  },
+  {
+    "id": "USR-009",
+    "name": "Minor Andres Godoy Zuñiga",
+    "email": "minor.godoy@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$d3369517e8b67716a67b2043136ddb3c$aef83c85a588330c1c9d9fba90da9e8398d98d18ddbff44cee77b7908043f662f0628bb5d49b27acbdaa2a8844a0310d498abc087b1a7b29793524694053f8da"
+  },
+  {
+    "id": "USR-010",
+    "name": "Diana Gomez Alvarado",
+    "email": "diana.gomez@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$4778e964fe4df43a7a21acdc4891c504$edd84891725f26acbf98ab9ed4698a559e0a59f9629252a3b0ab2597daec43b0f7731ec8a384edaa86114416d1f85b3eee55de9903929f357f71a2ec7291081b"
+  },
+  {
+    "id": "USR-011",
+    "name": "Julian Alejandro Gomez Prado",
+    "email": "julian.gomez@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$771bc197a66a68ea819b270c95614fa4$30d07b05ace629f9ccbdcd09eb540173d28d023edd4dd2b0dd6c5efccdb9023bf1135cf8bd1372aa9885050f108975f528f01c694e7caee69506ae9c10e2d580"
+  },
+  {
+    "id": "USR-012",
+    "name": "Jose Javier Hernandez Ocampo",
+    "email": "jose.hernandez@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$ba01bc3e3134cc36998ddf5c5ad3a2ed$544648e0950383d61a9c75713ae3cdd89ac65cc6dc5866b8a27078e926cbf1f3946a03336018f6e27df2d211286a1a5451cd1e8d5b7d95a00fb59cc57dcc676f"
+  },
+  {
+    "id": "USR-013",
+    "name": "Daniel Lopez Barrientos",
+    "email": "daniel.lopez@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$b4bbb8ba527aa1516498470df7a2ef21$ca8e254ad1f13505727c25483748e25acb73473cbcf3f81a2e0b7548a9fb434e519a324e61b9ee96a234b2daf12bbb5a75f1be282e6f50c37c8ddb190de37efb"
+  },
+  {
+    "id": "USR-014",
+    "name": "Ariana Marcela Marenco Rojas",
+    "email": "ariana.marenco@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$06980421360d36c834b24b842a2d2599$9012db2f09164d3b051ff8f99a4cc9f0a9672f67ea17fc2b788e982eb139b85f29b09adf091461286d5ae94d9ebeb68ae833713cf39b44e4df4f936dd0c73dd1"
+  },
+  {
+    "id": "USR-015",
+    "name": "Stacy Camila Montero Monge",
+    "email": "stacy.montero@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$48fbff746a608ceae7b88a47903098e5$f54d7d32cecee25bd06128b2c0d70d7d493e14eb61880350640961a8fbf31d4c4c147296ef5008def15a99439e63c8e3bd85afca7b6da716144f1d57be7fbdc2"
+  },
+  {
+    "id": "USR-016",
+    "name": "Derian Oreamuno Fernandez",
+    "email": "derian.oreamuno@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$05c131f196edbb17d268baaab9754da7$c1f248d99f48bcd5523b81292cbcf61232e1b776c3049c64735fe9ac50b7d5751921d6e5ece404a2a3de96a83da013c85d62fd44f839913cbf79b8d656887232"
+  },
+  {
+    "id": "USR-017",
+    "name": "Josue David Quesada Hodgson",
+    "email": "josue.quesada@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$7eee1822fe4e2b02931b69d2dab9daeb$4a328313afa99532feb7c873e40df5604600d5c167b86f683b519ec0db1c0b0512f20f524f52a231c942f06b02568c6be0a21e69ac92618cc0440b430697d640"
+  },
+  {
+    "id": "USR-018",
+    "name": "Clarence Fabricio Rojas Araya",
+    "email": "clarence.rojas@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$8c4fc522010671e35e826b8a2b6ea327$26d08dac674d81f8c38d1b9fab2531ccc9df3ff0cd1bc9c2e01568f663ea4ddff527328fb73e6e491b53f1cd9861fdbedba0eef3c4af864e27b8ef238a86dbd3"
+  },
+  {
+    "id": "USR-019",
+    "name": "Alison Viviana Rojas Mora",
+    "email": "alison.rojas@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$8a9dd9588e4e44679638d986b136676a$ca746e1b99d0408995bed180cc8e6c18bc4277eac3f5fe18894c4660bfbeb4300b26910fa8b8c829995cb0629229d92ce3fe9143f297d2eabdfec67c3bad2c10"
+  },
+  {
+    "id": "USR-020",
+    "name": "Cristopher Isaac Rosales Zamora",
+    "email": "cristopher.rosales@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$4c2f614f3e7942fef91a3de3826f08e9$d1f480f6313401778c1e14a340d89c6cb097c4573721d92195bc1cca9924bc7bdfc65d3b774d95be57d3d017efd0e0c0e298b86b3df5cb1bacdd18fd87b285f8"
+  },
+  {
+    "id": "USR-021",
+    "name": "Ana Ruth Salas Beltran",
+    "email": "ana.salas@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$f87a3a0e3348ce7953e452acfcd7c747$3f8255f26e2723304a2bf87d9b569a934911179d9db3c8ea682aefe1d8ea249059d285ca098054ea10f0b4579347ce654504e965abbe271e5da2da514a50eccc"
+  },
+  {
+    "id": "USR-022",
+    "name": "Angie Gabriel Salas Garita",
+    "email": "angie.salas@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$482f15093f6753817e73b6a86586b4bd$4d6a62e9f539dbbd2026efc9daf7d109997752fc53a6e5d0ac7e97ba225c480abf6273e5a8622366a8635d994671e6908f2b7b544927738d5fcfc5184ebc6826"
+  },
+  {
+    "id": "USR-023",
+    "name": "Siany Noemi Solis Barboza",
+    "email": "siany.solis@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$f8e5a08af497f0851c604c087fc3dc80$1e233c6eaea928da50c6b692c6d25461cadce6b0177831df28d470e52c4cccd1ff789db48547ca4821c5f5eb0a32f346f8939d71a8b4bd7bea0fdb918cf6cafc"
+  },
+  {
+    "id": "USR-024",
+    "name": "Gerson Sosa Chavarria",
+    "email": "gerson.sosa@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$aa2c998042f0c420566733847ddae18b$ca86e998af444eb9c7ba9b9ad14016398c793f9c5f6562985bfdeb75aeeba6694e3f9ca0060d17162b1479b82b5193502f385eab00532e65a048c152474fd8a4"
+  },
+  {
+    "id": "USR-025",
+    "name": "Marcos Aramis Soto Castro",
+    "email": "marcos.soto@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$c97de6e289e09c02db6a55b83e96872d$7f5b388059c973ddcf7e9f9adbb891bc68ce1f614243fd3e6e0ecfc6262ccb49bbeb5e1649d1aa391369feea7060002273e809e967c0ec819cf555ab285366cc"
+  },
+  {
+    "id": "USR-026",
+    "name": "Abdiel Armando Torres Gomez",
+    "email": "abdiel.torres@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$f15c91d42503b5d201ab2903d399148a$d612c7d3ed4c429ce93bae262b91d1621d576bb5239fa56c1bcb9ea1d15a76b5ff1d04090aff7fedd9e71a0f71496c28b821535337dfdca525e25cf1ba8dc89a"
+  },
+  {
+    "id": "USR-027",
+    "name": "Juan Daniel Venegas Tellez",
+    "email": "juan.venegas@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 1",
+    "passwordHash": "scrypt$c0aaf628cf2b38937bcfcb410cc3bead$076de429a9bda1652abb2b4997863f42b7c1d6913265b5f225d97eb7fdace46cb452f1e2268df07a778e13058996db443fec26d89213b6bdfea02e5038ab54a2"
+  },
+  {
+    "id": "USR-028",
+    "name": "Pablo Cesar Aguero Ovares",
+    "email": "pablo.aguero@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$b9a4b2b3b74334ace0e2ad6fab2a1f40$c9a56f56c6dc15b987f36cb73494b5b66d68ed2b5b2811dbe3e02200c72438c1588516c57b0e70bde5cdf307beceab806cd468304f5bb8b20861ca726bcaed3a"
+  },
+  {
+    "id": "USR-029",
+    "name": "Carlos Aguirre Trejos",
+    "email": "carlos.aguirre@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$5b91593ba20f72ff267b62c0d7eeab02$18cc3b2367d4d4e2fe953ca1ea0df1099aa878f8284327a65cc998550291abedc2a986103bf83452bcde4bd0989bc486b527c92fb0cb3cdf8a3d0b512529adb6"
+  },
+  {
+    "id": "USR-030",
+    "name": "Jordan Alban Alvarez Vega",
+    "email": "jordan.alvarez@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$6f67ac74ffc6f7c392f5f599bfa5e921$897808374ff9e8d9655786af3ea0550759fa890cc3a17568e7a21f761a22917a6aa2b2ebfd7547d44afab266d3c9975a2aa1b83630ba62f9bb35184f38a4fe76"
+  },
+  {
+    "id": "USR-031",
+    "name": "Jose Andres Arias Gutierrez",
+    "email": "jose.arias@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$6a2d55e37e8c31ccb173cded73982c65$e9521c788c81fed1072ec67c806bb16c5693a4c8999ee391395928bbd4df1d165dc580f6a2c2e2ded15d42d7f1fa96907ee33871c121c09cc5c88515402d74f2"
+  },
+  {
+    "id": "USR-032",
+    "name": "Luis Miguel Blandón Ocón",
+    "email": "luis.blandon@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$e8f565f6c1827d755ec31d1c9fe15e8e$eef4418fb2917d56be9bb6f162a13e213551fc925d6c05296ca375281009e0c695d8ebb7244c480edd5f2f7f878cb7b59da6171ecf5d8cffe9c46fd0525eb14b"
+  },
+  {
+    "id": "USR-033",
+    "name": "Cristhian Andrey Bonilla Rojas",
+    "email": "cristhian.bonilla@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$740956f20e06186b3860c171f717da49$fa501c0b2a65bec718933819ac1c26ec824e1e5e969e16e25791cc598c47e251b931ef8ca48ad9f24360a3edff51dd170fc74eb52e3cbd6f9230387ebf5ed10c"
+  },
+  {
+    "id": "USR-034",
+    "name": "Brandon Conejo Quiros",
+    "email": "brandon.conejo@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$0900fb56dd10b02c3a09696c1438e5db$3c308c78bce484a493183460d8fcf54f162fcd416d8b492c1130ccac13afd59098180b49fc58acdb42bc1a1b330fbfe4fbc5930e9b030132ad96c59528f51c4e"
+  },
+  {
+    "id": "USR-035",
+    "name": "Yordi Contreras Zamora",
+    "email": "yordi.contreras@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$1353c20647a2c3b429825da88c78c7a1$6ec6c783dca338268d1ecb19811125cc741610f7615dcc76529907834df672a15c10ffeccc2cb01836974693a075edab311582aad525db0ff4683cdb385658a9"
+  },
+  {
+    "id": "USR-036",
+    "name": "Isaac David Cruz Jimenez",
+    "email": "isaac.cruz@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$8d4ab25274cac395741ebe140ea8be7d$82d5793c6945c81caf955130a3ad08b4057b2791211627f93a849b657cabcea6975dd043c3a5a4aadd2631dcf28f53317b20e833a455cce8e3c8cdd1e7849ba2"
+  },
+  {
+    "id": "USR-037",
+    "name": "Jeremy Delgado Barboza",
+    "email": "jeremy.delgado@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$08294c4468ffa7f63544bcbd2cff5e00$78d3eeff0aa27f8804427c46f1308272ffe4c7edced09456f2d9bfce241d94f72a73485abb58934410d8656fbfed6ed67bc05387ecf65ec33f329bf0b8393ee8"
+  },
+  {
+    "id": "USR-038",
+    "name": "Mario Alberto Espinoza Carrillo",
+    "email": "mario.espinoza@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$53ac36e5a6098c159a227fe4379c1aa7$8f3459c7afa3e69958cbb3e5be107d0324b2b74f84300181fb8f22c77613bd0f7ddce681b5ff9e14c3ebbbb43cf775d48333df5e883baf486ede7eb649fd4ffb"
+  },
+  {
+    "id": "USR-039",
+    "name": "Kristal de los Angel Garcia Aragon",
+    "email": "kristal.garcia@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$67702b6cb25a0b5345d167bd8d9b6250$adf26fc87b1010cc6822f2b30f958c6f1d3eb0a67ad57c287da7ddb921f400f53d9f8e646ef7ede3bc30e751d3aa55c1e48bd2e3baff97e5f28933a063ccd36a"
+  },
+  {
+    "id": "USR-040",
+    "name": "Esmeralda Lucia Gonzalez Cordoba",
+    "email": "esmeralda.gonzalez@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$50f6dcfe9ee8f12c08d6ac3bbaac5f36$8770f0cc884c482009a8dc861fe67cf47fcdc24bf52c941dd3394df68fc63211cfe480a5c4b4e20b0c5f814a54112244f55059c3bc0571e1a7ea3f3b3b5ec8c3"
+  },
+  {
+    "id": "USR-041",
+    "name": "Sharon Yolanda Jacamo Alvarado",
+    "email": "sharon.jacamo@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$8d34149ab128e4b5159dcb46802931be$280cb870aca46fdc5caef447a22113789569e2cfc2d7859491ed366e5a9626134f9581316061b12bb6fdd2dee2ffaf11c92d6198b221de0f38cda9074ad6a039"
+  },
+  {
+    "id": "USR-042",
+    "name": "Bryan Antonio Matamoros Mendoza",
+    "email": "bryan.matamoros@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$e022ce454675bc0b012ed405e90acfc2$d197441d397b6b70cd5eee749269df19b1396fdc2dcb0641344103a7ecae92a13c4d9b0ac3517d5f59713c88e5179dc4982ccf4d11f070cf3374c5e16ad58ca8"
+  },
+  {
+    "id": "USR-043",
+    "name": "Wagner Gamaliel Molina Quiros",
+    "email": "wagner.molina@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$593c918188d8cd27d7745639ce322dec$abd3a6c82e4d1f540a1f327b063152b7b4699dae401ea285bf5ebe66e7afc4e344b246ba3c67e0ee564cbb2159f0b0306738aec01885386563edc664a3462cdb"
+  },
+  {
+    "id": "USR-044",
+    "name": "Maria del Mar Murillo Chaves",
+    "email": "maria.murillo@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$c38d04fe294d44af9a8382fde7941c62$9bf3bd554c5b1629e1aaad98f0fbcf12e09c0980afea38ab8cedb287e85c9650277e203cff43e91e997257abda6cd1710abe14bb4eac27c243326f4b7d755535"
+  },
+  {
+    "id": "USR-045",
+    "name": "Francisco Jose Quiros Alvarado",
+    "email": "francisco.quiros@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$fdc1c0eb3cde6f618064db0e61ddf17a$eb568b0c88574c8cd51659c53b1a0d88ca7184e4f42eeeeeaf971b57aa9d79273b75ea2f597eebfd91522abda985316562fae609d0ea65f4c80a946d973a15e3"
+  },
+  {
+    "id": "USR-046",
+    "name": "Yul Byron Reyes Tapia",
+    "email": "yul.reyes@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$076d730cfbe826ac0c6e171b2792a35e$76d5e2bed91aa7959f1127be100199ed72bb7d5b2d60b6c2d613ab065a7da4df43fe0a73f09a115e348ba4ae662f6d7b5a15c447a2ae497b83a2ea4fffd11f45"
+  },
+  {
+    "id": "USR-047",
+    "name": "Jose Pablo Rios Brenes",
+    "email": "jose.rios@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$7d94587aaed638f8b2f547e776955147$eb208ac8a53ed4740edefa7ff031e63de30a6e60f9d9eddbc78593bec8eabf8875e02678333a0a9c3e466f7b52418ada47ceab59602f04115efd374248d17c02"
+  },
+  {
+    "id": "USR-048",
+    "name": "Yudel Nailea Soto Gonzalez",
+    "email": "yudel.soto@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$825401b680982e71faff9b34ac8e881f$0d522ee9c4617a5261cf7a19b4e9b490c06ba98e1fe8e25595cf44f6b8957aa1e5a0f9e151901533bb8d7d9d77d09393e0c427eb2940d3e1d6cc2800e4d6317a"
+  },
+  {
+    "id": "USR-049",
+    "name": "Kristel Nahomi Ugalde Amador",
+    "email": "kristel.ugalde@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$a7803f6d2633de66893960493c9f4a75$5682832b4065a00ae0cb9163b1a98db4233fdd0ae2666f8509fbeef8abeb0fa70986f500531aaa407d830e51dc5073fe855c000007944b2ebabc6b1e1f855fd6"
+  },
+  {
+    "id": "USR-050",
+    "name": "Allen Jose Vargas Cousin",
+    "email": "allen.vargas@utn.ac.cr",
+    "role": "USER",
+    "group": "Grupo 2",
+    "passwordHash": "scrypt$98833af11e2c01fa2677812fe3c8317e$d3c92b2a06a19d7c5c923daca04d3bbf8636f91fd13a38f2de12c747f03aa66c3fe843ea02a6b050152df1a35183b6c08b325dfd3cfb857190dbeff1f79e4821"
   }
 ]

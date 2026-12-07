@@ -4,3 +4,5 @@ coverage/
 data/*.tmp
 
 .vscode/
+# contraseñas en texto plano de los usuarios (no versionar)
+credenciales/
