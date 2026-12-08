@@ -2,6 +2,9 @@ const { text, personFields, personFilters, exchangeRatesCatalog } = require('./h
 const { currencies, banks } = require('../data/shared');
 const { round2 } = require('../utils/numberUtils');
 
+/** Maximum amount a person can exchange per day, per currency (in that currency). */
+const DAILY_LIMITS = { USD: 2000, EUR: 2000 };
+
 module.exports = {
     key: 'exchanges',
     path: 'exchanges',
@@ -24,8 +27,8 @@ module.exports = {
         exchangeRates: exchangeRatesCatalog,
         currencies: {
             table: 'tbl_monedas',
-            description: 'Monedas (spnCurrencyType).',
-            data: currencies
+            description: 'Monedas (spnCurrencyType) con el monto máximo que una persona puede cambiar por día (dailyLimit, en esa moneda; CRC = 0).',
+            data: currencies.map(c => ({ ...c, dailyLimit: DAILY_LIMITS[c.code] ?? 0 }))  // CRC: 0 (base currency, cannot be exchanged)
         },
         banks: {
             table: 'tbl_bancos',
@@ -43,11 +46,17 @@ module.exports = {
 
     sort: [['dateTime', 'desc']],
 
+    unique: [
+        { fields: ['id', 'dateTime'], code: 'EXCHANGE_ALREADY_REGISTERED', message: 'La persona ya registró un cambio de divisas en esa misma fecha y hora.' }
+    ],
+
     businessRules: [
         ['currencyType debe existir en tbl_monedas y no puede ser CRC (moneda base).', 'CURRENCY_NOT_FOUND'],
         ['bank debe existir en tbl_bancos.', 'BANK_NOT_FOUND'],
         ['exchangeRate = tasa oficial de currencyType en tbl_tasas_cambio (calculado).', null],
-        ['totalAmountToPay = amountToExchange * exchangeRate (calculado).', null]
+        ['totalAmountToPay = amountToExchange * exchangeRate (calculado).', null],
+        ['Una persona (id) puede hacer varios cambios de divisas, pero la suma del día por moneda no puede superar dailyLimit de tbl_monedas (USD 2000, EUR 2000).', 'DAILY_EXCHANGE_LIMIT_EXCEEDED'],
+        ['No se puede registrar dos veces el mismo cambio (misma persona, fecha y hora).', 'EXCHANGE_ALREADY_REGISTERED', 409]
     ],
 
     rules(e, ctx) {
@@ -62,6 +71,16 @@ module.exports = {
         e.bank = ctx.lookup('banks', e.bank, {
             by: ['name', 'code'], code: 'BANK_NOT_FOUND', message: `El banco '${e.bank}' no existe.`
         }).name;
+
+        // Daily limit per person and currency (sum of the same day, this operation included)
+        const day = e.dateTime.slice(0, 10);
+        const exchanged = ctx.others
+            .filter(other => other.id === e.id && other.currencyType === currency.code && other.dateTime.slice(0, 10) === day)
+            .reduce((sum, other) => sum + other.amountToExchange, 0);
+        if (exchanged + e.amountToExchange > currency.dailyLimit) {
+            ctx.fail('DAILY_EXCHANGE_LIMIT_EXCEEDED',
+                `Supera el límite diario de ${currency.dailyLimit} ${currency.code} por persona (cambiado ese día: ${round2(exchanged)}).`);
+        }
     },
 
     compute(e, ctx) {

@@ -27,7 +27,7 @@ function successMessages({ label }) {
 }
 
 /**
- * Controller for a module: GET catalog, GET list, GET by id, POST, PUT, DELETE.
+ * Controller for a module: GET catalog, GET list, GET by recordId, POST, PUT, DELETE.
  */
 function createCrudController(service) {
     const messages = successMessages(service.def);
@@ -36,10 +36,10 @@ function createCrudController(service) {
     return {
         catalog: handle(async () => ok(200, service.catalog(), 'CATALOG_FOUND')),
         list: handle(async req => ok(200, await service.list(req.query), 'RECORDS_FOUND')),
-        getById: handle(async req => ok(200, await service.getById(req.params.id), 'RECORD_FOUND')),
+        getById: handle(async req => ok(200, await service.getById(req.params.recordId), 'RECORD_FOUND')),
         create: handle(async req => ok(201, await service.create(req.body, req.user), 'RECORD_CREATED')),
-        update: handle(async req => ok(200, await service.update(req.params.id, req.body, req.user), 'RECORD_UPDATED')),
-        remove: handle(async req => ok(200, await service.remove(req.params.id), 'RECORD_DELETED'))
+        update: handle(async req => ok(200, await service.update(req.params.recordId, req.body, req.user), 'RECORD_UPDATED')),
+        remove: handle(async req => ok(200, await service.remove(req.params.recordId), 'RECORD_DELETED'))
     };
 }
 

@@ -86,12 +86,18 @@ function personFields(role, { nameField = 'name', phoneField = 'phone', phoneLab
 /** Filters on the person fields. */
 function personFilters(nameField = 'name') {
     return {
+        id: { field: 'id', op: 'eq', description: 'Cédula de la persona (todos sus registros).' },
         [nameField]: { field: nameField, op: 'contains', description: 'Nombre (contiene).' },
         firstName: { field: 'firstName', op: 'contains', description: 'Primer apellido (contiene).' }
     };
 }
 
 /* ---------- rules ---------- */
+
+/** True when the ranges [aStart, aEnd] and [bStart, bEnd] (dates or date-times) share some time. */
+function rangesOverlap(aStart, aEnd, bStart, bEnd) {
+    return aStart < bEnd && bStart < aEnd;
+}
 
 const RULE = {
     province: ['La provincia debe existir en tbl_provincias.', 'PROVINCE_NOT_FOUND'],
@@ -136,6 +142,7 @@ module.exports = {
     phone,
     personFields,
     personFilters,
+    rangesOverlap,
     ID_PATTERN,
     PHONE_PATTERN,
     resolveLocation,

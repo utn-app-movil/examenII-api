@@ -81,7 +81,7 @@ describe('generic errors (any endpoint)', () => {
         ['Content-Encoding no soportado', { 'Content-Type': 'application/json', 'Content-Encoding': 'br2' }]
     ])('415 UNSUPPORTED_MEDIA_TYPE: %s', async (_, headers) => {
         const res = await api.put('/api/products/PRD-001').set(headers).send('{}');
-        expectError(res, 415, 'UNSUPPORTED_MEDIA_TYPE', '/api/products/{id}', 'put');
+        expectError(res, 415, 'UNSUPPORTED_MEDIA_TYPE', '/api/products/{recordId}', 'put');
     });
 
     test('400 INVALID_BODY: gzip body that cannot be decompressed', async () => {
@@ -91,7 +91,7 @@ describe('generic errors (any endpoint)', () => {
 
     test.each(['get', 'put', 'delete'])('400 INVALID_URL: %s with a broken %%-encoded id', async method => {
         const res = await api[method]('/api/products/%E0%A4%A').send({});
-        expectError(res, 400, 'INVALID_URL', '/api/products/{id}', method);
+        expectError(res, 400, 'INVALID_URL', '/api/products/{recordId}', method);
     });
 
     test.each([
@@ -148,7 +148,7 @@ describe('territory errors', () => {
 
 describe.each(modules.map(def => [def.path, def]))('/api/%s errors', (_, def) => {
     const base = `/api/${def.path}`;
-    const byId = `${base}/{id}`;
+    const byId = `${base}/{recordId}`;
     const sample = samples[def.key];
 
     let created;
@@ -157,7 +157,7 @@ describe.each(modules.map(def => [def.path, def]))('/api/%s errors', (_, def) =>
         // same state as tests/integration/modules.api.test.js: create, then update
         created = await api.post(base).send(resolve(sample.create));
         expect(created.status).toBe(201);
-        created = await api.put(`${base}/${created.body.data.id}`).send(resolve(sample.update));
+        created = await api.put(`${base}/${created.body.data.recordId}`).send(resolve(sample.update));
         expect(created.status).toBe(200);
     });
 
@@ -168,29 +168,32 @@ describe.each(modules.map(def => [def.path, def]))('/api/%s errors', (_, def) =>
         expectError(notObject, 400, 'VALIDATION_ERROR', base, 'post');
         expect(notObject.body.data).toEqual([{ field: 'body', message: 'Debe ser un objeto JSON.' }]);
 
-        const put = await api.put(`${base}/${created.body.data.id}`).send([1]);
+        const put = await api.put(`${base}/${created.body.data.recordId}`).send([1]);
         expectError(put, 400, 'VALIDATION_ERROR', byId, 'put');
-        expect((await api.get(`${base}/${created.body.data.id}`)).body.data).toEqual(created.body.data);
+        expect((await api.get(`${base}/${created.body.data.recordId}`)).body.data).toEqual(created.body.data);
     });
 
-    test('409 RECORD_ALREADY_EXISTS (POST with a registered cédula) and 400 CREATED_BY_MISMATCH (POST / PUT)', async () => {
-        const existing = await api.post(base).send(resolve(sample.create));
-        expectError(existing, 409, 'RECORD_ALREADY_EXISTS', base, 'post');
-        expect(existing.body.message).toContain(`'${sample.create.id}'`);
-
+    test('400 CREATED_BY_MISMATCH (POST / PUT)', async () => {
         const other = { createdBy: 'USR-002' };
         expectError(await api.post(base).send(resolve({ ...sample.create, ...other })), 400, 'CREATED_BY_MISMATCH', base, 'post');
-        expectError(await api.put(`${base}/${created.body.data.id}`).send(other), 400, 'CREATED_BY_MISMATCH', byId, 'put');
+        expectError(await api.put(`${base}/${created.body.data.recordId}`).send(other), 400, 'CREATED_BY_MISMATCH', byId, 'put');
     });
 
     test('every business rule error is documented with its status and code', async () => {
         for (const [, body, status, code] of sample.invalid) {
             expectError(await api.post(base).send(resolve(body)), status, code, base, 'post');
         }
+        if (sample.againInvalid) {
+            const again = await api.post(base).send(resolve(sample.again));
+            for (const [, body, status, code] of sample.againInvalid) {
+                expectError(await api.post(base).send(resolve(body)), status, code, base, 'post');
+            }
+            await api.delete(`${base}/${again.body.data.recordId}`);
+        }
     });
 
-    test('404 RECORD_NOT_FOUND (GET, PUT, DELETE) with a message naming the id', async () => {
-        const id = samples.NOT_FOUND_ID;
+    test('404 RECORD_NOT_FOUND (GET, PUT, DELETE) with a message naming the recordId', async () => {
+        const id = 'XXX-9999';
         for (const method of ['get', 'put', 'delete']) {
             const res = await api[method](`${base}/${id}`).send({});
             expectError(res, 404, 'RECORD_NOT_FOUND', byId, method);

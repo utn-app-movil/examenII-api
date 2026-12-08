@@ -5,7 +5,7 @@ const { createCrudController } = require('../controllers/crudController');
 
 /**
  * Router mounted at /api/{module.path}.
- * /catalog is declared before /:id so it is not taken as an id.
+ * /catalog is declared before /:recordId so it is not taken as a recordId.
  */
 function createCrudRouter(def) {
     const router = express.Router();
@@ -13,10 +13,10 @@ function createCrudRouter(def) {
 
     router.get('/catalog', controller.catalog);
     router.get('/', controller.list);
-    router.get('/:id', controller.getById);
+    router.get('/:recordId', controller.getById);
     router.post('/', controller.create);
-    router.put('/:id', controller.update);
-    router.delete('/:id', controller.remove);
+    router.put('/:recordId', controller.update);
+    router.delete('/:recordId', controller.remove);
 
     return router;
 }

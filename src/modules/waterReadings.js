@@ -15,7 +15,7 @@ module.exports = {
         canton: text('Cantón de la provincia (spnCanton, tbl_cantones).'),
         district: text('Distrito del cantón (spnDistrict, tbl_distritos).'),
         sector: text('Sector (spnSector, tbl_sectores_medidor), de la provincia seleccionada.'),
-        meterNumber: text('Número de medidor (txtMeterNumber), único.', { upper: true, maxLength: 30 }),
+        meterNumber: text('Número de medidor (txtMeterNumber); pertenece a una sola persona.', { upper: true, maxLength: 30 }),
         previousReading: { type: 'integer', required: true, min: 0, description: 'Lectura anterior en m³ (txtPreviousReading).' },
         currentReading: { type: 'integer', required: true, min: 0, description: 'Lectura actual en m³ (txtCurrentReading), >= previousReading.' },
         consumptionM3: { type: 'integer', computed: true, description: 'Consumo en m³ (txtConsumptionM3): currentReading - previousReading.' },
@@ -70,7 +70,7 @@ module.exports = {
     sort: [['meterNumber', 'asc']],
 
     unique: [
-        { fields: ['meterNumber'], code: 'METER_NUMBER_DUPLICATE', message: 'Ya existe una lectura con ese número de medidor.' }
+        { fields: ['meterNumber', 'currentReading'], code: 'READING_ALREADY_REGISTERED', message: 'Esa lectura del medidor ya está registrada.' }
     ],
 
     businessRules: [
@@ -81,7 +81,8 @@ module.exports = {
         ['El sector debe pertenecer a la provincia seleccionada.', 'SECTOR_PROVINCE_MISMATCH'],
         ['currentReading debe ser mayor o igual a previousReading.', 'READING_LOWER_THAN_PREVIOUS'],
         ['Debe existir una tarifa para la provincia (tbl_tarifa_m3).', 'WATER_RATE_NOT_FOUND'],
-        ['meterNumber es único.', 'METER_NUMBER_DUPLICATE', 409],
+        ['Un medidor (meterNumber) pertenece a una sola persona (id): puede tener varias lecturas.', 'METER_OWNER_MISMATCH', 409],
+        ['La misma lectura (currentReading) de un medidor no se registra dos veces.', 'READING_ALREADY_REGISTERED', 409],
         ['consumptionM3 = currentReading - previousReading; estimatedCost = consumptionM3 * tarifa (calculados).', null]
     ],
 
@@ -101,6 +102,11 @@ module.exports = {
         }
         if (!ctx.catalog.m3Rates.some(r => r.province === e.province)) {
             ctx.fail('WATER_RATE_NOT_FOUND', `No hay tarifa por m³ para ${e.province}.`);
+        }
+
+        const owner = ctx.others.find(other => other.meterNumber === e.meterNumber && other.id !== e.id);
+        if (owner) {
+            ctx.fail('METER_OWNER_MISMATCH', `El medidor ${e.meterNumber} está registrado a otra persona (${owner.id}).`, 409);
         }
     },
 

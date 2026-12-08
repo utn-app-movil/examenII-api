@@ -50,11 +50,16 @@ module.exports = {
 
     sort: [['name', 'asc']],
 
+    unique: [
+        { fields: ['id'], code: 'EMPLOYEE_ALREADY_IN_PAYROLL', message: 'El empleado ya está en la planilla; actualice su registro.' }
+    ],
+
     businessRules: [
         ['extraHours debe ser mayor o igual a 0.', 'VALIDATION_ERROR'],
         ['position debe existir en tbl_puestos.', 'POSITION_NOT_FOUND'],
         ['deductions = grossSalary * suma(% activos de tbl_porcentajes_ley) / 100 (calculado).', null],
-        ['netSalary = grossSalary + extraHours * overtimeRate del puesto - deductions (calculado).', null]
+        ['netSalary = grossSalary + extraHours * overtimeRate del puesto - deductions (calculado).', null],
+        ['Un empleado (id) aparece una sola vez en la planilla (no hay periodo: se actualiza su registro).', 'EMPLOYEE_ALREADY_IN_PAYROLL', 409]
     ],
 
     rules(e, ctx) {

@@ -53,7 +53,9 @@ module.exports = {
     sort: [['appointmentDateTime', 'asc']],
 
     unique: [
-        { fields: ['doctorName', 'appointmentDateTime'], code: 'DOCTOR_NOT_AVAILABLE', message: 'El médico ya tiene una cita en ese horario.' }
+        { fields: ['doctorName', 'appointmentDateTime'], code: 'DOCTOR_NOT_AVAILABLE', message: 'El médico ya tiene una cita en ese horario.' },
+        { fields: ['id', 'appointmentDateTime'], code: 'PATIENT_SCHEDULE_CONFLICT', message: 'El paciente ya tiene una cita en ese horario.' },
+        { fields: ['id', 'specialty', 'appointmentDateTime:day'], code: 'APPOINTMENT_ALREADY_SCHEDULED', message: 'El paciente ya tiene una cita de esa especialidad ese día.' }
     ],
 
     businessRules: [
@@ -61,7 +63,9 @@ module.exports = {
         ['El médico debe existir en tbl_doctores.', 'DOCTOR_NOT_FOUND'],
         ['El médico debe pertenecer a la especialidad seleccionada.', 'DOCTOR_SPECIALTY_MISMATCH'],
         ['appointmentDateTime debe ser posterior a la fecha y hora actual, isAfter(now) (se valida al crear o al cambiarla).', 'APPOINTMENT_DATE_NOT_FUTURE'],
-        ['Un médico no puede tener dos citas en el mismo horario.', 'DOCTOR_NOT_AVAILABLE', 409]
+        ['Un médico no puede tener dos citas en el mismo horario.', 'DOCTOR_NOT_AVAILABLE', 409],
+        ['Un paciente (id) no puede tener dos citas en el mismo horario.', 'PATIENT_SCHEDULE_CONFLICT', 409],
+        ['Un paciente (id) puede tener varias citas, pero solo una por especialidad en el mismo día.', 'APPOINTMENT_ALREADY_SCHEDULED', 409]
     ],
 
     rules(e, ctx) {

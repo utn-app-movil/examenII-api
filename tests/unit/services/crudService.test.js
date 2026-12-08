@@ -13,6 +13,7 @@ const { filterType } = require('../../../src/services/crudService');
 
 const def = {
     key: 'things',
+    recordPrefix: 'THG',
     label: { singular: 'cosa', plural: 'cosas', gender: 'f' },
     fields: {
         id: { type: 'string', required: true },
@@ -100,10 +101,24 @@ describe('build (pure validation + rules + computed fields)', () => {
         expect(service.build({ id: '1', name: 'ana', color: 'Rojo', qty: 1 }, existing, [existing]).name).toBe('ana');
     });
 
-    test('an id used by another record -> 409 RECORD_ALREADY_EXISTS before the rules', () => {
-        const existing = { id: '1', name: 'A', color: 'Rojo', qty: 1 };
-        expect(() => service.build({ id: '1', name: 'B', color: 'Verde', qty: 13 }, null, [existing]))
-            .toThrow(expect.objectContaining({ responseCode: 'RECORD_ALREADY_EXISTS', statusCode: 409, message: "Ya existe una cosa con id '1'." }));
+    test('the id (cédula) is not a key: another record of the same person is accepted', () => {
+        const existing = { recordId: 'THG-0001', id: '1', name: 'A', color: 'Rojo', qty: 1 };
+        expect(service.build({ id: '1', name: 'B', color: 'Rojo', qty: 2 }, null, [existing]).id).toBe('1');
+    });
+
+    test('unique "field:day" compares the calendar day; "when" limits the records that count', () => {
+        const daily = new CrudService({
+            ...def, rules: undefined, compute: undefined,
+            unique: [{ fields: ['id', 'when:day'], when: r => r.active, code: 'ONE_PER_DAY', message: 'Uno por día.' }],
+            fields: { ...def.fields, when: { type: 'datetime' } }
+        });
+        const existing = { recordId: 'THG-0001', id: '1', name: 'A', color: 'Rojo', qty: 1, active: true, when: '2025-05-01 08:00' };
+        const body = { id: '1', name: 'B', color: 'Rojo', qty: 1, when: '2025-05-01 17:30' };
+        expect(() => daily.build(body, null, [existing])).toThrow(expect.objectContaining({ responseCode: 'ONE_PER_DAY', statusCode: 409 }));
+        expect(daily.build({ ...body, when: '2025-05-02 08:00' }, null, [existing]).id).toBe('1');
+        expect(daily.build({ ...body, id: '2' }, null, [existing]).id).toBe('2');
+        expect(daily.build(body, null, [{ ...existing, active: false }]).id).toBe('1');   // the existing one does not count
+        expect(daily.build({ ...body, active: false }, null, [existing]).id).toBe('1');    // neither does the new one
     });
 });
 
@@ -114,17 +129,23 @@ describe('CRUD with JSON storage', () => {
     const USR1 = { sub: 'USR-001' };
     const USR2 = { sub: 'USR-002' };
 
-    test('create stores the id sent (cédula) and persists to the JSON file; the same id twice -> 409', async () => {
-        const a = await create({ name: 'a', id: '101' });
-        const b = await create({ name: 'b', id: '102' });
+    test('create generates the recordId (THG-0001, ...), keeps the id sent (cédula, may repeat) and persists to the JSON file', async () => {
+        const a = await create({ name: 'a', id: '101', recordId: 'HACK' });
+        const b = await create({ name: 'b', id: '101' });
 
-        expect([a.id, b.id]).toEqual(['101', '102']);
+        expect([a.recordId, b.recordId]).toEqual(['THG-0001', 'THG-0002']);
+        expect([a.id, b.id]).toEqual(['101', '101']);
+        expect(Object.keys(a)[0]).toBe('recordId');
         expect(a.presented).toBe(true);
-        expect(JSON.parse(fs.readFileSync(file, 'utf8')).map(r => r.id)).toEqual(['101', '102']);
+        expect(JSON.parse(fs.readFileSync(file, 'utf8')).map(r => [r.recordId, r.id])).toEqual([['THG-0001', '101'], ['THG-0002', '101']]);
         expect(JSON.parse(fs.readFileSync(file, 'utf8'))[0].presented).toBeUndefined();
+    });
 
-        await expect(create({ name: 'c', id: '101' })).rejects.toMatchObject({ statusCode: 409, responseCode: 'RECORD_ALREADY_EXISTS' });
-        expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toHaveLength(2);
+    test('recordPrefix: def.recordPrefix, else the Activity, else the key (upper case)', () => {
+        const { recordPrefix } = require('../../../src/services/crudService');
+        expect(recordPrefix(def)).toBe('THG');
+        expect(recordPrefix({ activity: 'Exch', key: 'exchanges' })).toBe('EXCH');
+        expect(recordPrefix({ key: 'things' })).toBe('THINGS');
     });
 
     test('a validation error writes nothing', async () => {
@@ -134,17 +155,18 @@ describe('CRUD with JSON storage', () => {
 
     test('getById / not found message uses the label', async () => {
         const a = await create({ name: 'a' });
-        await expect(service.getById(a.id)).resolves.toMatchObject({ name: 'a' });
-        await expect(service.getById('999')).rejects.toMatchObject({
-            responseCode: 'RECORD_NOT_FOUND', statusCode: 404, message: "No se encontró la cosa con id '999'."
+        await expect(service.getById(a.recordId)).resolves.toMatchObject({ name: 'a' });
+        await expect(service.getById('thg-0001')).resolves.toMatchObject({ recordId: 'THG-0001' });
+        await expect(service.getById('THG-9999')).rejects.toMatchObject({
+            responseCode: 'RECORD_NOT_FOUND', statusCode: 404, message: "No se encontró la cosa con recordId 'THG-9999'."
         });
     });
 
-    test('update is partial, recalculates and keeps id / stampedAt', async () => {
+    test('update is partial, recalculates and keeps recordId / stampedAt (the cédula can be corrected)', async () => {
         const a = await create({ name: 'a', when: '2025-01-01' });
-        const updated = await service.update(a.id, { qty: 5, id: 'HACK', stampedAt: '2000-01-01 00:00', createdBy: 'USR-001' });
+        const updated = await service.update(a.recordId, { qty: 5, id: '202', recordId: 'HACK', stampedAt: '2000-01-01 00:00', createdBy: 'USR-001' });
 
-        expect(updated).toMatchObject({ id: a.id, name: 'a', when: '2025-01-01', qty: 5, double: 10, stampedAt: a.stampedAt });
+        expect(updated).toMatchObject({ recordId: a.recordId, id: '202', name: 'a', when: '2025-01-01', qty: 5, double: 10, stampedAt: a.stampedAt });
     });
 
     test('audit: create stores the createdBy sent (the token user) in createdBy; update stores it in updatedBy', async () => {
@@ -155,11 +177,11 @@ describe('CRUD with JSON storage', () => {
         expect(a).toMatchObject({ createdBy: 'USR-001', updatedBy: null, updatedAt: null });
         expect(a.createdAt).toMatch(TIMESTAMP);
 
-        const b = await service.update(a.id, { qty: 2, createdBy: 'usr-002', updatedBy: 'HACK', createdAt: 'HACK' }, USR2);
+        const b = await service.update(a.recordId, { qty: 2, createdBy: 'usr-002', updatedBy: 'HACK', createdAt: 'HACK' }, USR2);
         expect(b).toMatchObject({ createdBy: 'USR-001', createdAt: a.createdAt, updatedBy: 'USR-002' });
         expect(b.updatedAt).toMatch(TIMESTAMP);
 
-        const stored = JSON.parse(fs.readFileSync(file, 'utf8')).find(r => r.id === a.id);
+        const stored = JSON.parse(fs.readFileSync(file, 'utf8')).find(r => r.recordId === a.recordId);
         expect(stored).toMatchObject({ createdBy: 'USR-001', createdAt: a.createdAt, updatedBy: 'USR-002', updatedAt: b.updatedAt });
     });
 
@@ -168,7 +190,7 @@ describe('CRUD with JSON storage', () => {
             responseCode: 'VALIDATION_ERROR', data: [{ field: 'name', message: 'Campo requerido.' }, { field: 'createdBy', message: 'Campo requerido.' }]
         });
         const a = await create({ name: 'a' }, USR1);
-        await expect(service.update(a.id, { qty: 2 }, USR1)).rejects.toMatchObject({ data: [{ field: 'createdBy', message: 'Campo requerido.' }] });
+        await expect(service.update(a.recordId, { qty: 2 }, USR1)).rejects.toMatchObject({ data: [{ field: 'createdBy', message: 'Campo requerido.' }] });
     });
 
     test('audit: createdBy of another user than the token -> 400 CREATED_BY_MISMATCH, nothing written', async () => {
@@ -181,19 +203,19 @@ describe('CRUD with JSON storage', () => {
     test('audit: without a session (AUTH_REQUIRED=false) the createdBy sent is stored', async () => {
         const a = await create({ name: 'a', createdBy: 'USR-005' });
         expect(a.createdBy).toBe('USR-005');
-        expect((await service.update(a.id, { qty: 3, createdBy: 'USR-006' })).updatedBy).toBe('USR-006');
+        expect((await service.update(a.recordId, { qty: 3, createdBy: 'USR-006' })).updatedBy).toBe('USR-006');
     });
 
     test('audit: a failed update keeps the previous audit values', async () => {
         const a = await create({ name: 'a' }, USR1);
-        await expect(service.update(a.id, { name: '', createdBy: 'USR-002' }, USR2)).rejects.toMatchObject({ responseCode: 'VALIDATION_ERROR' });
-        expect(await service.getById(a.id)).toMatchObject({ updatedBy: null, updatedAt: null });
+        await expect(service.update(a.recordId, { name: '', createdBy: 'USR-002' }, USR2)).rejects.toMatchObject({ responseCode: 'VALIDATION_ERROR' });
+        expect(await service.getById(a.recordId)).toMatchObject({ updatedBy: null, updatedAt: null });
     });
 
     test('audit filters createdBy / updatedBy', async () => {
         const a = await create({ name: 'a' }, USR1);
         const b = await create({ name: 'b' }, USR2);
-        await service.update(b.id, { qty: 2, createdBy: 'USR-001' }, USR1);
+        await service.update(b.recordId, { qty: 2, createdBy: 'USR-001' }, USR1);
 
         expect((await service.list({ createdBy: 'usr-001' })).map(r => r.id)).toEqual([a.id]);
         expect((await service.list({ updatedBy: 'USR-001' })).map(r => r.id)).toEqual([b.id]);
@@ -203,21 +225,22 @@ describe('CRUD with JSON storage', () => {
     test('update rejects a non-object body (400, record unchanged), accepts {} and fails for unknown ids', async () => {
         const a = await create({ name: 'a' });
         for (const body of [null, [1], 'texto', 5]) {
-            await expect(service.update(a.id, body)).rejects.toMatchObject({
+            await expect(service.update(a.recordId, body)).rejects.toMatchObject({
                 statusCode: 400, responseCode: 'VALIDATION_ERROR', data: [{ field: 'body', message: 'Debe ser un objeto JSON.' }]
             });
         }
-        await expect(service.update(a.id, { createdBy: 'USR-001' })).resolves.toMatchObject({ name: 'a' });
+        await expect(service.update(a.recordId, { createdBy: 'USR-001' })).resolves.toMatchObject({ name: 'a' });
         await expect(service.update('404', {})).rejects.toMatchObject({ statusCode: 404 });
     });
 
-    test('remove returns the record; then the id can be registered again', async () => {
-        await create({ name: 'a' });
+    test('remove returns the record; the recordId of a removed record is not reused if it was not the last one', async () => {
+        const a = await create({ name: 'a' });
         const b = await create({ name: 'b' });
 
-        await expect(service.remove(b.id)).resolves.toMatchObject({ id: b.id });
-        await expect(service.remove(b.id)).rejects.toMatchObject({ statusCode: 404 });
-        expect((await create({ name: 'c', id: 'b' })).id).toBe('b');
+        await expect(service.remove(a.recordId)).resolves.toMatchObject({ recordId: 'THG-0001', id: 'a' });
+        await expect(service.remove(a.recordId)).rejects.toMatchObject({ statusCode: 404 });
+        expect((await create({ name: 'c' })).recordId).toBe('THG-0003');
+        expect(b.recordId).toBe('THG-0002');
     });
 
     describe('list filters and sort', () => {
@@ -278,21 +301,22 @@ describe('CRUD with JSON storage', () => {
 
 describe('sorting edge cases', () => {
 
-    test('null values go last and ties fall back to id order', async () => {
+    test('null values go last and ties fall back to recordId order', async () => {
         const sorter = new CrudService({ ...def, key: 'sorted', sort: [['when', 'asc']], unique: [] });
         const body = { color: 'Rojo', qty: 1, createdBy: 'USR-001' };
         await sorter.create({ ...body, id: '3', name: 'z' });
         await sorter.create({ ...body, id: '1', name: 'x' });
         await sorter.create({ ...body, id: '2', name: 'y', when: '2025-01-01' });
-        expect((await sorter.list()).map(r => r.name)).toEqual(['y', 'x', 'z']);
+        // z (THG-0001) and x (THG-0002) tie on "when" (null): creation order
+        expect((await sorter.list()).map(r => r.name)).toEqual(['y', 'z', 'x']);
     });
 
-    test('without sort, records are ordered by id (numbers in order: 2 before 10)', async () => {
+    test('without sort, records are ordered by recordId (numbers in order: 2 before 10)', async () => {
         const plain = new CrudService({ ...def, key: 'plain', sort: undefined, present: undefined, unique: [] });
         fs.writeFileSync(path.join(DATA_DIR, 'plain.json'), JSON.stringify([
-            { id: '110000010', name: 'b' }, { id: '20', name: 'a' }
+            { recordId: 'THG-10', id: '1', name: 'b' }, { recordId: 'THG-2', id: '1', name: 'a' }
         ]));
-        expect((await plain.list()).map(r => r.id)).toEqual(['20', '110000010']);
+        expect((await plain.list()).map(r => r.recordId)).toEqual(['THG-2', 'THG-10']);
     });
 });
 

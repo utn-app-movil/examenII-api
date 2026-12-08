@@ -41,11 +41,9 @@ describe('person attributes (every module)', () => {
         fails('recycling', { ...body, phone: '8888-7777' }, 'VALIDATION_ERROR');
     });
 
-    test('the cédula of another record -> 409 RECORD_ALREADY_EXISTS, checked before the rules', () => {
-        const existing = { ...body, id: '100000001' };
-        fails('recycling', { ...body, materialType: 'Madera' }, 'RECORD_ALREADY_EXISTS', 409, { records: [existing] });
-        // updating the same record keeps its cédula
-        expect(build('recycling', body, { previous: existing, records: [existing] }).id).toBe('100000001');
+    test('the cédula is not a key: the same person can have many records', () => {
+        const existing = [{ recordId: 'RECY-0001', ...body }, { recordId: 'RECY-0002', ...body, weightKg: 2 }];
+        expect(build('recycling', body, { records: existing }).id).toBe('100000001');
     });
 
     test('modules with another name / phone field', () => {
@@ -372,7 +370,9 @@ describe('22. shipments', () => {
 
 describe('23. sinpe-transactions', () => {
     const body = { ...person('100000001', { phoneField: 'originPhone' }), recipientPhone: '60000000', recipientName: 'R', amount: 40000, dateTime: past };
-    const sent = (amount, patch = {}) => other(body, { amount, ...patch });
+    // another minute of the same day (the same phones at the same date-time would be a repeated transfer)
+    const sameDay = `${past.slice(0, 10)} ${past.endsWith('00:00') ? '00:01' : '00:00'}`;
+    const sent = (amount, patch = {}) => other(body, { amount, dateTime: sameDay, ...patch });
 
     test('daily limit counts only the same day and the same origin phone', () => {
         const records = [sent(60000), sent(99999, { id: '100000997', originPhone: '71111111' }), sent(99999, { id: '100000996', dateTime: nowDateTime(shift(-11)) })];
@@ -446,7 +446,152 @@ describe('27. water-readings', () => {
         fails('water-readings', { ...body, currentReading: 12.5 }, 'VALIDATION_ERROR');
     });
 
-    test('meterNumber unique', () => {
-        fails('water-readings', body, 'METER_NUMBER_DUPLICATE', 409, { records: [other(body, { meterNumber: 'M-1' })] });
+    test('a meter belongs to one person, who can register many readings (not the same one twice)', () => {
+        const first = { recordId: 'WAT-0001', ...build('water-readings', body) };
+        expect(build('water-readings', { ...body, previousReading: 10, currentReading: 20 }, { records: [first] }).consumptionM3).toBe(10);
+        fails('water-readings', body, 'READING_ALREADY_REGISTERED', 409, { records: [first] });
+        fails('water-readings', { ...body, id: '100000999', currentReading: 30 }, 'METER_OWNER_MISMATCH', 409, { records: [first] });
+    });
+});
+
+/* ---------- what one person may (not) repeat: records are identified by recordId, not by the cédula ---------- */
+
+describe('records of the same person (id = cédula repeats; each module defines what may not)', () => {
+    const { resolve } = require('../../helpers/sampleVars');
+    const samples = require('../../fixtures/moduleSamples');
+    /** Valid body of the module (fixture), without createdBy, with some values changed. */
+    const sampleBody = (key, patch = {}) => {
+        const { createdBy, ...body } = resolve(samples[key].create);
+        return { ...body, ...patch };
+    };
+    let seq = 0;
+    const stored = (key, patch) => ({ recordId: `T-${++seq}`, ...build(key, sampleBody(key, patch)) });
+    const ok = (key, patch, records) => expect(() => build(key, sampleBody(key, patch), { records })).not.toThrow();
+    const rejects = (key, patch, records, code, status = 409) => fails(key, sampleBody(key, patch), code, status, { records });
+    const OTHER = '100000999';
+    const day = d => `${d.slice(0, 10)}`;
+
+    test('App: a patient can have several appointments, one per specialty and day, never two at the same time', () => {
+        const records = [stored('appointments')];
+        const at = records[0].appointmentDateTime;
+        ok('appointments', { specialty: 'Medicina General', doctorName: 'Dr. Luis Mora', appointmentDateTime: `${day(at)} 07:00` }, records);
+        rejects('appointments', { specialty: 'Medicina General', doctorName: 'Dr. Luis Mora' }, records, 'PATIENT_SCHEDULE_CONFLICT');
+        rejects('appointments', { doctorName: 'Dr. Mario Jiménez', appointmentDateTime: `${day(at)} 07:00` }, records, 'APPOINTMENT_ALREADY_SCHEDULED');
+        ok('appointments', { id: OTHER, doctorName: 'Dr. Mario Jiménez', appointmentDateTime: `${day(at)} 07:00` }, records);
+    });
+
+    test('Bid: a person can bid again only after being outbid', () => {
+        const records = [stored('bids')];                                         // 210000 by the person
+        rejects('bids', { bidAmount: 300000 }, records, 'BIDDER_ALREADY_WINNING');
+        ok('bids', { id: OTHER, bidAmount: 300000 }, records);
+        records.push({ recordId: 'T-B', ...build('bids', sampleBody('bids', { id: OTHER, bidAmount: 300000 }), { records }) });
+        ok('bids', { bidAmount: 310000 }, records);
+        ok('bids', { articleCode: 'ART-004', bidAmount: 500000 }, records);       // another article
+    });
+
+    test('Dash: one record per person, month and year', () => {
+        const records = [stored('dashboard')];
+        rejects('dashboard', {}, records, 'CONTRIBUTION_ALREADY_REGISTERED');
+        ok('dashboard', { month: 4 }, records);
+        ok('dashboard', { id: OTHER }, records);
+    });
+
+    test('Ens: several policies, but not two of the same type with overlapping validity', () => {
+        const records = [stored('lab-tests')];                                    // 2025-01-01 .. 2026-01-01
+        rejects('lab-tests', { policyNum: 'POL-2', startDate: '2025-12-01', expirationDate: '2026-12-01' }, records, 'POLICY_ALREADY_ACTIVE');
+        ok('lab-tests', { policyNum: 'POL-2', startDate: '2026-01-01', expirationDate: '2027-01-01' }, records);
+        ok('lab-tests', { policyNum: 'POL-2', insuranceType: 'Automóvil' }, records);
+    });
+
+    test('Eve: once per event (venue + date)', () => {
+        const records = [stored('events')];
+        rejects('events', { seatNum: 'C-3' }, records, 'ALREADY_REGISTERED_FOR_EVENT');
+        ok('events', { seatNum: 'C-3', venue: 'Teatro Nacional' }, records);
+    });
+
+    test('Exch: several exchanges a day, up to dailyLimit per person and currency; not the same one twice', () => {
+        const records = [stored('exchanges', { amountToExchange: 1900 })];
+        const at = records[0].dateTime;
+        ok('exchanges', { amountToExchange: 100, dateTime: `${day(at)} 23:59` }, records);
+        rejects('exchanges', { amountToExchange: 100.01, dateTime: `${day(at)} 23:59` }, records, 'DAILY_EXCHANGE_LIMIT_EXCEEDED', 400);
+        ok('exchanges', { amountToExchange: 2000, currencyType: 'EUR', dateTime: `${day(at)} 23:59` }, records);
+        ok('exchanges', { id: OTHER, amountToExchange: 2000, dateTime: `${day(at)} 23:59` }, records);
+        rejects('exchanges', { amountToExchange: 1 }, records, 'EXCHANGE_ALREADY_REGISTERED');
+        rejects('exchanges', { amountToExchange: 2000.01, dateTime: `${day(at)} 23:59` }, [], 'DAILY_EXCHANGE_LIMIT_EXCEEDED', 400);
+        // editing an exchange does not count itself twice
+        expect(build('exchanges', sampleBody('exchanges', { amountToExchange: 2000 }), { previous: records[0], records }).totalAmountToPay).toBe(1031000);
+    });
+
+    test('Fli: a passenger books a flight once; a flight number keeps its route that day', () => {
+        const records = [stored('flights')];
+        rejects('flights', {}, records, 'PASSENGER_ALREADY_BOOKED');
+        ok('flights', { id: OTHER }, records);
+        rejects('flights', { id: OTHER, destination: 'MIA' }, records, 'FLIGHT_NUMBER_CONFLICT');
+        ok('flights', { flightNumber: 'AV-641' }, records);
+    });
+
+    test('Inv: a product code keeps its name; not two entries at the same date-time', () => {
+        const records = [stored('inventory')];
+        rejects('inventory', { productName: 'Mouse', dateTime: `${day(records[0].dateTime)} 00:00` }, records, 'PRODUCT_CODE_CONFLICT');
+        rejects('inventory', { id: OTHER, productName: 'TECLADO POSTMAN' }, records, 'ENTRY_ALREADY_REGISTERED');
+        ok('inventory', { productName: 'teclado postman', dateTime: `${day(records[0].dateTime)} 00:00` }, records);
+    });
+
+    test('Lib: a book is not reserved twice in the same branch for overlapping dates', () => {
+        const records = [stored('books')];
+        rejects('books', { id: OTHER, reservedBooks: ['Mamita Yunai', 'Don Quijote'] }, records, 'BOOK_ALREADY_RESERVED');
+        ok('books', { reservedBooks: ['Mamita Yunai'] }, records);
+        ok('books', { reservedBooks: ['Don Quijote'], branch: 'Sede San Carlos' }, records);
+    });
+
+    test('Lic: each medical code is used once', () => {
+        const records = [stored('licenses')];
+        rejects('licenses', {}, records, 'MEDICAL_CODE_DUPLICATE');
+        ok('licenses', { medicalCode: 'MED-1000' }, records);
+    });
+
+    test('Mark: same name and channel only with dates that do not overlap', () => {
+        const records = [stored('campaigns')];
+        rejects('campaigns', { id: OTHER, campaignName: 'CAMPAÑA POSTMAN', startDate: '2025-03-31', endDate: '2025-05-01' }, records, 'CAMPAIGN_ALREADY_EXISTS');
+        ok('campaigns', { startDate: '2025-04-01', endDate: '2025-05-01' }, records);
+        ok('campaigns', { channel: 'Televisión' }, records);
+    });
+
+    test('Med, Pha: not two records of the same person at the same date-time', () => {
+        rejects('prescriptions', {}, [stored('prescriptions')], 'PRESCRIPTION_ALREADY_REGISTERED');
+        ok('prescriptions', { id: OTHER }, [stored('prescriptions')]);
+        rejects('pharmacy-stock', {}, [stored('pharmacy-stock')], 'SALE_ALREADY_REGISTERED');
+    });
+
+    test('Notif: not two unread notifications with the same title for a person', () => {
+        const unread = [stored('notifications')];
+        rejects('notifications', {}, unread, 'NOTIFICATION_ALREADY_PENDING');
+        ok('notifications', { read: true }, unread);
+        ok('notifications', {}, [stored('notifications', { read: true })]);
+    });
+
+    test('Pay: one record per employee; Recru: one application per position; Vac: one record per vaccine', () => {
+        rejects('payroll', { position: 'Contador' }, [stored('payroll')], 'EMPLOYEE_ALREADY_IN_PAYROLL');
+        rejects('recruitment', { status: 'Recibido' }, [stored('recruitment')], 'ALREADY_APPLIED');
+        ok('recruitment', { position: 'Desarrollador Android' }, [stored('recruitment')]);
+        rejects('vaccinations', {}, [stored('vaccinations')], 'VACCINE_ALREADY_REGISTERED');
+        ok('vaccinations', { vaccineName: 'COVID-19' }, [stored('vaccinations')]);
+    });
+
+    test('Sin: the same transfer is not registered twice', () => {
+        rejects('sinpe-transactions', { amount: 1 }, [stored('sinpe-transactions')], 'TRANSFER_ALREADY_REGISTERED');
+    });
+
+    test('Train: a failed course can be repeated, an approved one cannot', () => {
+        ok('trainings', {}, [stored('trainings', { grade: 50 })]);
+        rejects('trainings', { grade: 50 }, [stored('trainings', { grade: 90 })], 'COURSE_ALREADY_APPROVED');
+        ok('trainings', { courseName: 'Bases de Datos con Room' }, [stored('trainings', { grade: 90 })]);
+    });
+
+    test('Veh: a vehicle belongs to one person; not two charges at the same date-time', () => {
+        const records = [stored('vehicles')];
+        rejects('vehicles', {}, records, 'CHARGE_ALREADY_REGISTERED');
+        rejects('vehicles', { id: OTHER, chargeDate: `${day(records[0].chargeDate)} 00:00` }, records, 'VEHICLE_OWNER_MISMATCH');
+        ok('vehicles', { chargeDate: `${day(records[0].chargeDate)} 00:00` }, records);
     });
 });

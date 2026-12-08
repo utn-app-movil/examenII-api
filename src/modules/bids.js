@@ -55,7 +55,8 @@ module.exports = {
         ['bidDateTime debe ser menor o igual a la fecha y hora actual.', 'BID_DATE_IN_FUTURE'],
         ['bidAmount debe ser mayor que la oferta máxima previa del artículo, al menos por el incremento mínimo (tbl_incremento_minimo).', 'BID_AMOUNT_TOO_LOW'],
         ['La primera oferta de un artículo debe ser al menos su precio base.', 'BID_BELOW_BASE_PRICE'],
-        ['Solo una oferta por artículo puede estar adjudicada.', 'ARTICLE_ALREADY_AWARDED', 409]
+        ['Solo una oferta por artículo puede estar adjudicada.', 'ARTICLE_ALREADY_AWARDED', 409],
+        ['Una persona puede ofertar varias veces por un artículo, pero no puede superar su propia oferta cuando ya es la más alta.', 'BIDDER_ALREADY_WINNING', 409]
     ],
 
     rules(e, ctx) {
@@ -84,6 +85,16 @@ module.exports = {
 
         if (e.awarded && ctx.others.some(bid => bid.articleCode === article.code && bid.awarded)) {
             ctx.fail('ARTICLE_ALREADY_AWARDED', `El artículo ${article.code} ya tiene una oferta adjudicada.`, 409);
+        }
+
+        // A person may bid again for the same article, but not over his/her own winning bid
+        if (ctx.changed('bidAmount') || ctx.changed('articleCode')) {
+            const highest = ctx.others
+                .filter(bid => bid.articleCode === article.code)
+                .sort((a, b) => b.bidAmount - a.bidAmount)[0];
+            if (highest && highest.id === e.id) {
+                ctx.fail('BIDDER_ALREADY_WINNING', `Ya tiene la oferta más alta del artículo ${article.code} (${highest.bidAmount}).`, 409);
+            }
         }
     },
 

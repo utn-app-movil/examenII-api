@@ -1,4 +1,5 @@
 const { text, personFields, personFilters } = require('./helpers');
+const { sameText } = require('../utils/textUtils');
 
 module.exports = {
     key: 'inventory',
@@ -42,10 +43,16 @@ module.exports = {
 
     sort: [['dateTime', 'desc']],
 
+    unique: [
+        { fields: ['productCode', 'dateTime'], code: 'ENTRY_ALREADY_REGISTERED', message: 'Ya se registró un ingreso de ese producto en esa misma fecha y hora.' }
+    ],
+
     businessRules: [
         ['quantity > 0 y unitCost > 0.', 'VALIDATION_ERROR'],
         ['supplier debe existir en tbl_proveedores.', 'SUPPLIER_NOT_FOUND'],
-        ['dateTime no puede ser posterior a la actual (se valida al crear o al cambiarla).', 'ENTRY_DATE_IN_FUTURE']
+        ['dateTime no puede ser posterior a la actual (se valida al crear o al cambiarla).', 'ENTRY_DATE_IN_FUTURE'],
+        ['Un productCode identifica un solo producto: debe tener siempre el mismo productName.', 'PRODUCT_CODE_CONFLICT', 409],
+        ['Un producto puede tener varios ingresos, pero no dos en la misma fecha y hora.', 'ENTRY_ALREADY_REGISTERED', 409]
     ],
 
     rules(e, ctx) {
@@ -55,6 +62,11 @@ module.exports = {
 
         if (ctx.changed('dateTime') && e.dateTime > ctx.now) {
             ctx.fail('ENTRY_DATE_IN_FUTURE', 'La fecha de ingreso no puede ser posterior a la actual.');
+        }
+
+        const sameCode = ctx.others.find(other => other.productCode === e.productCode && !sameText(other.productName, e.productName));
+        if (sameCode) {
+            ctx.fail('PRODUCT_CODE_CONFLICT', `El código ${e.productCode} ya corresponde al producto '${sameCode.productName}'.`, 409);
         }
     },
 

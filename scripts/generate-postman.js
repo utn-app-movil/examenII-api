@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const modules = require('../src/modules');
+const { recordPrefix } = require('../src/services/crudService');
 const { errorBody } = require('../src/utils/httpErrors');
 const samples = require('../tests/fixtures/moduleSamples');
 const { PRE_REQUEST, toRawBody } = require('../tests/helpers/sampleVars');
@@ -202,7 +203,7 @@ function territoryFolder() {
 
 function moduleFolder(def, index) {
     const s = samples[def.key];
-    const idVar = `${camel(def.key)}Id`;
+    const idVar = `${camel(def.key)}RecordId`;
     const base = `/api/${def.path}`;
     const byId = `${base}/{{${idVar}}}`;
     const catalogKeys = Object.keys(def.catalog);
@@ -229,39 +230,49 @@ function moduleFolder(def, index) {
         }),
         request('Crear', 'POST', base, {
             body: s.create,
-            description: `Crea un registro válido: id es la cédula de la persona (txtId) y createdBy el usuario logueado ({{userId}}, sección 1.5). Guarda el id en {{${idVar}}}.`,
+            description: `Crea un registro válido: id es la cédula de la persona (txtId) y createdBy el usuario logueado ({{userId}}, sección 1.5). La API genera el recordId (${recordPrefix(def)}-0001, ...); se guarda en {{${idVar}}} para GET / PUT / DELETE.`,
             tests: expectResponse(201, 'RECORD_CREATED', [
+                `pm.test('recordId generado (${recordPrefix(def)}-NNNN)', () => pm.expect(body.data.recordId).to.match(/^${recordPrefix(def)}-[0-9]{4,}$/));`,
                 `pm.test('id = cédula enviada', () => pm.expect(body.data.id).to.eql('${s.create.id}'));`,
                 ...fieldChecks(s.expect),
                 "pm.test('auditoría: createdBy = usuario del token', () => pm.expect(body.data.createdBy).to.eql(pm.collectionVariables.get('userId')));",
                 "pm.test('auditoría: createdAt con fecha y hora', () => pm.expect(body.data.createdAt).to.match(/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/));",
                 "pm.test('auditoría: sin actualizar', () => pm.expect([body.data.updatedBy, body.data.updatedAt]).to.eql([null, null]));",
-                `pm.collectionVariables.set('${idVar}', body.data.id);`,
+                `pm.collectionVariables.set('${idVar}', body.data.recordId);`,
                 `pm.collectionVariables.set('${idVar}CreatedAt', body.data.createdAt);`
             ])
         }),
         request('Listar', 'GET', base, {
             tests: expectResponse(200, 'RECORDS_FOUND', [
-                `pm.test('incluye el creado', () => pm.expect(body.data.map(x => x.id)).to.include(pm.collectionVariables.get('${idVar}')));`
+                `pm.test('incluye el creado', () => pm.expect(body.data.map(x => x.recordId)).to.include(pm.collectionVariables.get('${idVar}')));`
             ])
         }),
         request('Listar con filtros', 'GET', base, {
             query: s.filter,
             tests: expectResponse(200, 'RECORDS_FOUND', [
-                `pm.test('incluye el creado', () => pm.expect(body.data.map(x => x.id)).to.include(pm.collectionVariables.get('${idVar}')));`
+                `pm.test('incluye el creado', () => pm.expect(body.data.map(x => x.recordId)).to.include(pm.collectionVariables.get('${idVar}')));`
             ])
         }),
         request('Listar creados por mí', 'GET', base, {
             query: { createdBy: '{{userId}}' },
             description: 'Filtro de auditoría disponible en todos los módulos: createdBy / updatedBy.',
             tests: expectResponse(200, 'RECORDS_FOUND', [
-                `pm.test('incluye el creado', () => pm.expect(body.data.map(x => x.id)).to.include(pm.collectionVariables.get('${idVar}')));`,
+                `pm.test('incluye el creado', () => pm.expect(body.data.map(x => x.recordId)).to.include(pm.collectionVariables.get('${idVar}')));`,
                 "pm.test('todos creados por el usuario', () => pm.expect(body.data.filter(x => x.createdBy !== pm.collectionVariables.get('userId')).length).to.eql(0));"
             ])
         }),
-        request('Obtener por id', 'GET', byId, {
+        request('Listar por cédula', 'GET', base, {
+            query: { id: s.create.id },
+            description: 'Todos los registros de una persona: ?id={cédula}.',
+            tests: expectResponse(200, 'RECORDS_FOUND', [
+                `pm.test('solo registros de la cédula', () => pm.expect(body.data.every(x => x.id === '${s.create.id}')).to.eql(true));`,
+                `pm.test('incluye el creado', () => pm.expect(body.data.map(x => x.recordId)).to.include(pm.collectionVariables.get('${idVar}')));`
+            ])
+        }),
+        request('Obtener por recordId', 'GET', byId, {
             tests: expectResponse(200, 'RECORD_FOUND', [
-                `pm.test('mismo id', () => pm.expect(body.data.id).to.eql(pm.collectionVariables.get('${idVar}')));`
+                `pm.test('mismo recordId', () => pm.expect(body.data.recordId).to.eql(pm.collectionVariables.get('${idVar}')));`,
+                `pm.test('id = cédula', () => pm.expect(body.data.id).to.eql('${s.create.id}'));`
             ])
         }),
         request('Actualizar', 'PUT', byId, {
@@ -281,11 +292,6 @@ function moduleFolder(def, index) {
                 "pm.test('createdBy es obligatorio', () => pm.expect(body.data.map(e => e.field)).to.include('createdBy'));"
             ])
         }),
-        request('Cédula ya registrada', 'POST', base, {
-            body: s.create,
-            description: 'El id es la cédula: no se puede registrar dos veces en el módulo.',
-            tests: expectResponse(409, 'RECORD_ALREADY_EXISTS')
-        }),
         request('createdBy de otro usuario', 'PUT', byId, {
             body: { ...s.update, createdBy: 'USR-999' },
             description: 'createdBy debe ser el usuario del token.',
@@ -295,9 +301,27 @@ function moduleFolder(def, index) {
             body,
             tests: expectResponse(status, code)
         })),
+        ...(s.again ? [
+            request('Otro registro de la misma persona', 'POST', base, {
+                body: s.again,
+                description: 'La misma cédula puede tener varios registros en el módulo: se crea otro con un recordId nuevo.',
+                tests: expectResponse(201, 'RECORD_CREATED', [
+                    `pm.test('misma cédula', () => pm.expect(body.data.id).to.eql('${s.create.id}'));`,
+                    `pm.test('recordId nuevo', () => pm.expect(body.data.recordId === pm.collectionVariables.get('${idVar}')).to.eql(false));`,
+                    `pm.collectionVariables.set('${idVar}Again', body.data.recordId);`
+                ])
+            }),
+            ...(s.againInvalid || []).map(([name, body, status, code]) => request(`Regla - ${name}`, 'POST', base, {
+                body,
+                tests: expectResponse(status, code)
+            })),
+            request('Eliminar el otro registro', 'DELETE', `${base}/{{${idVar}Again}}`, {
+                tests: expectResponse(200, 'RECORD_DELETED')
+            })
+        ] : []),
         request('Eliminar', 'DELETE', byId, {
             tests: expectResponse(200, 'RECORD_DELETED', [
-                `pm.test('devuelve el eliminado', () => pm.expect(body.data.id).to.eql(pm.collectionVariables.get('${idVar}')));`
+                `pm.test('devuelve el eliminado', () => pm.expect(body.data.recordId).to.eql(pm.collectionVariables.get('${idVar}')));`
             ])
         }),
         request('Obtener eliminado', 'GET', byId, {
@@ -314,7 +338,7 @@ function moduleFolder(def, index) {
 
 /* ---------- collection ---------- */
 
-const placeholderVars = ['today', 'futureDate', 'pastDate', 'futureDateTime', 'futureDateTime2', 'pastDateTime', 'currentYear'];
+const placeholderVars = ['today', 'futureDate', 'pastDate', 'futureDateTime', 'futureDateTime2', 'futureDateTime3', 'pastDateTime', 'pastDateTime2', 'pastDateTime3', 'currentYear'];
 
 const collection = {
     info: {
@@ -325,7 +349,8 @@ const collection = {
             '- Variable `baseUrl` (por defecto http://localhost:3000).',
             '- Ejecutar primero **00. Autenticación / Login**: guarda `{{token}}`, usado como Bearer en toda la colección.',
             '- El login también guarda `{{userId}}` (p. ej. USR-001): todo POST y PUT lo envía como `createdBy` (sección 1.5 de la especificación).',
-            '- El `id` de cada registro es la cédula de la persona: el POST la envía en el cuerpo y las demás operaciones la usan en la URL.',
+            '- Cada registro tiene un `recordId` generado por la API (p. ej. EXCH-0001): el Crear lo guarda en una variable y las demás operaciones lo usan en la URL.',
+            '- `id` es la cédula de la persona: una misma cédula puede tener varios registros (petición "Otro registro de la misma persona"); `?id={cédula}` los lista. Lo que no se puede repetir son las reglas 409 de cada módulo.',
             '- Cada carpeta de módulo se puede correr con el Collection Runner: crea su propio registro, prueba cada regla de negocio y lo elimina al final.',
             '- Las fechas relativas (`futureDate`, `pastDateTime`, ...) se calculan antes de cada request.'
         ].join('\n'),
@@ -337,7 +362,7 @@ const collection = {
         { key: 'token', value: '' },
         { key: 'userId', value: '' },
         ...placeholderVars.map(key => ({ key, value: '' })),
-        ...modules.map(def => ({ key: `${camel(def.key)}Id`, value: '' }))
+        ...modules.flatMap(def => [{ key: `${camel(def.key)}RecordId`, value: '' }, { key: `${camel(def.key)}RecordIdAgain`, value: '' }])
     ],
     event: [{ listen: 'prerequest', script: { type: 'text/javascript', exec: PRE_REQUEST } }],
     item: [authFolder(), errorsFolder(), currencyFolder(), territoryFolder(), ...modules.map(moduleFolder)]

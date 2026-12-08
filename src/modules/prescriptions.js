@@ -43,10 +43,15 @@ module.exports = {
 
     sort: [['dateTime', 'desc']],
 
+    unique: [
+        { fields: ['id', 'dateTime'], code: 'PRESCRIPTION_ALREADY_REGISTERED', message: 'El paciente ya tiene una receta registrada en esa fecha y hora.' }
+    ],
+
     businessRules: [
         ['Debe prescribir al menos un medicamento.', 'VALIDATION_ERROR'],
         ['Cada medicamento debe existir en tbl_farmacos.', 'DRUG_NOT_FOUND'],
-        ['En bloodPressure la presión sistólica debe ser mayor que la diastólica.', 'INVALID_BLOOD_PRESSURE']
+        ['En bloodPressure la presión sistólica debe ser mayor que la diastólica.', 'INVALID_BLOOD_PRESSURE'],
+        ['Un paciente (id) puede tener varias recetas, pero no dos en la misma fecha y hora.', 'PRESCRIPTION_ALREADY_REGISTERED', 409]
     ],
 
     rules(e, ctx) {

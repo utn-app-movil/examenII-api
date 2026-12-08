@@ -37,9 +37,14 @@ module.exports = {
 
     sort: [['createdAt', 'desc']],
 
+    unique: [
+        { fields: ['id', 'title'], when: n => !n.read, code: 'NOTIFICATION_ALREADY_PENDING', message: 'La persona ya tiene una notificación sin leer con ese título.' }
+    ],
+
     businessRules: [
         ['message debe tener entre 10 y 500 caracteres.', 'VALIDATION_ERROR'],
-        ['priority debe existir en tbl_prioridades.', 'PRIORITY_NOT_FOUND']
+        ['priority debe existir en tbl_prioridades.', 'PRIORITY_NOT_FOUND'],
+        ['Una persona (id) puede recibir varias notificaciones, pero no dos sin leer con el mismo título.', 'NOTIFICATION_ALREADY_PENDING', 409]
     ],
 
     rules(e, ctx) {

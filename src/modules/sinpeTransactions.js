@@ -43,11 +43,16 @@ module.exports = {
 
     sort: [['dateTime', 'desc']],
 
+    unique: [
+        { fields: ['originPhone', 'recipientPhone', 'dateTime'], code: 'TRANSFER_ALREADY_REGISTERED', message: 'Ya se registró una transferencia entre esos teléfonos en esa misma fecha y hora.' }
+    ],
+
     businessRules: [
         ['originPhone y recipientPhone tienen 8 dígitos.', 'VALIDATION_ERROR'],
         ['recipientPhone debe ser distinto de originPhone.', 'SAME_PHONE'],
         ['dateTime no puede ser posterior a la actual (se valida al crear o al cambiarla).', 'TRANSFER_DATE_IN_FUTURE'],
-        ['La suma de lo enviado desde originPhone en el día de dateTime no puede superar el límite diario (tbl_limites_sinpe).', 'DAILY_LIMIT_EXCEEDED']
+        ['La suma de lo enviado desde originPhone en el día de dateTime no puede superar el límite diario (tbl_limites_sinpe).', 'DAILY_LIMIT_EXCEEDED'],
+        ['No se puede registrar dos veces la misma transferencia (mismos teléfonos, fecha y hora).', 'TRANSFER_ALREADY_REGISTERED', 409]
     ],
 
     rules(e, ctx) {

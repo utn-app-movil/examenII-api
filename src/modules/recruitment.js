@@ -55,11 +55,16 @@ module.exports = {
 
     sort: [['applicantName', 'asc']],
 
+    unique: [
+        { fields: ['id', 'position'], code: 'ALREADY_APPLIED', message: 'La persona ya se postuló a ese puesto.' }
+    ],
+
     businessRules: [
         ['expYears >= 0; status debe ser un estado válido.', 'VALIDATION_ERROR'],
         ['position debe existir en tbl_vacantes.', 'VACANCY_NOT_FOUND'],
         ['academicDegree debe existir en tbl_grados_academicos.', 'ACADEMIC_DEGREE_NOT_FOUND'],
-        ['academicDegree debe ser igual o superior al grado exigido por la vacante.', 'DEGREE_BELOW_REQUIRED']
+        ['academicDegree debe ser igual o superior al grado exigido por la vacante.', 'DEGREE_BELOW_REQUIRED'],
+        ['Una persona (id) puede postularse a varios puestos, pero una sola vez a cada uno.', 'ALREADY_APPLIED', 409]
     ],
 
     rules(e, ctx) {

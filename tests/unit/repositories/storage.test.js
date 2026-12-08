@@ -9,7 +9,7 @@ const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'examen2-storage-'));
 process.env.DATA_DIR = DATA_DIR;
 
 const fileManager = require('../../../src/utils/fileManager');
-const { createRepository } = require('../../../src/repositories/crudRepository');
+const { createRepository, nextRecordId } = require('../../../src/repositories/crudRepository');
 
 const file = name => path.join(DATA_DIR, name);
 const readJson = name => JSON.parse(fs.readFileSync(file(name), 'utf8'));
@@ -93,33 +93,46 @@ describe('crudRepository', () => {
 
     const repo = createRepository({ key: 'appointments' });
 
+    /** Inserts a record with the next recordId (as CrudService.create does, inside the transaction). */
     const insert = (id, name = 't') => repo.transaction(async records => {
-        const record = { id, name };
+        const record = { recordId: nextRecordId(records, 'APP'), id, name };
         records.push(record);
         return record;
     });
 
-    test('stores data/<key>.json; ids are the cédulas sent (no sequences file)', async () => {
+    test('stores data/<key>.json; the recordId is generated from the stored records (no sequences file)', async () => {
         expect(repo.fileName).toBe('appointments.json');
         await insert('101110222');
-        expect(readJson('appointments.json')).toEqual([{ id: '101110222', name: 't' }]);
+        await insert('101110222');
+        expect(readJson('appointments.json')).toEqual([
+            { recordId: 'APP-0001', id: '101110222', name: 't' },
+            { recordId: 'APP-0002', id: '101110222', name: 't' }
+        ]);
         expect(fs.existsSync(file('sequences.json'))).toBe(false);
-        expect(repo.nextId).toBeUndefined();
     });
 
-    test('concurrent transactions do not lose records', async () => {
+    test('nextRecordId: highest number of the prefix + 1, padded to 4 digits', () => {
+        expect(nextRecordId([], 'EXCH')).toBe('EXCH-0001');
+        expect(nextRecordId([{ recordId: 'EXCH-0009' }, { recordId: 'EXCH-0002' }, { recordId: 'OTHER-0050' }, { id: '1' }], 'EXCH')).toBe('EXCH-0010');
+        expect(nextRecordId([{ recordId: 'EXCH-9999' }], 'EXCH')).toBe('EXCH-10000');
+    });
+
+    test('concurrent transactions do not lose records nor repeat recordIds', async () => {
         await Promise.all(Array.from({ length: 10 }, (_, i) => insert(`10000000${i}`)));
-        expect((await repo.findAll()).map(r => r.id).sort()).toEqual(Array.from({ length: 10 }, (_, i) => `10000000${i}`));
+        const records = await repo.findAll();
+        expect(records.map(r => r.id).sort()).toEqual(Array.from({ length: 10 }, (_, i) => `10000000${i}`));
+        expect(new Set(records.map(r => r.recordId)).size).toBe(10);
     });
 
-    test('findAll / findById (the id of the URL is a string)', async () => {
+    test('findAll / findById by recordId (case is ignored)', async () => {
         await insert('101110222', 'a');
         await insert('202220333', 'b');
 
         expect(await repo.findAll()).toHaveLength(2);
-        expect((await repo.findById('202220333')).name).toBe('b');
-        expect((await repo.findById(202220333)).name).toBe('b');
-        expect(await repo.findById('999999999')).toBeNull();
+        expect((await repo.findById('APP-0002')).name).toBe('b');
+        expect((await repo.findById('app-0002')).name).toBe('b');
+        expect(await repo.findById('202220333')).toBeNull();      // the cédula is not the key
+        expect(await repo.findById('APP-0099')).toBeNull();
     });
 
     test('findAll returns [] when the file does not exist', async () => {

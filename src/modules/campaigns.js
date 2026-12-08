@@ -1,4 +1,5 @@
 const { text, personFields, personFilters } = require('./helpers');
+const { sameText } = require('../utils/textUtils');
 
 module.exports = {
     key: 'campaigns',
@@ -56,7 +57,8 @@ module.exports = {
     businessRules: [
         ['channel debe existir en tbl_canales_difusion.', 'CHANNEL_NOT_FOUND'],
         ['budget no puede superar el límite del canal (tbl_limites_presupuesto).', 'BUDGET_LIMIT_EXCEEDED'],
-        ['endDate debe ser posterior a startDate.', 'INVALID_DATE_RANGE']
+        ['endDate debe ser posterior a startDate.', 'INVALID_DATE_RANGE'],
+        ['No puede haber dos campañas con el mismo nombre en el mismo canal con fechas que se traslapan (startDate y endDate inclusive).', 'CAMPAIGN_ALREADY_EXISTS', 409]
     ],
 
     rules(e, ctx) {
@@ -70,6 +72,12 @@ module.exports = {
         }
         if (e.endDate <= e.startDate) {
             ctx.fail('INVALID_DATE_RANGE', 'La fecha de fin debe ser posterior a la de inicio.');
+        }
+
+        const duplicate = ctx.others.find(other => sameText(other.campaignName, e.campaignName) && other.channel === e.channel
+            && e.startDate <= other.endDate && other.startDate <= e.endDate); // inclusive days
+        if (duplicate) {
+            ctx.fail('CAMPAIGN_ALREADY_EXISTS', `Ya existe la campaña '${duplicate.campaignName}' en ${e.channel} en esas fechas.`, 409);
         }
     },
 

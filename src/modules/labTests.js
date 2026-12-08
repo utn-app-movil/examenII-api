@@ -1,4 +1,4 @@
-const { text, personFields, personFilters } = require('./helpers');
+const { text, personFields, personFilters, rangesOverlap } = require('./helpers');
 
 module.exports = {
     key: 'lab-tests',
@@ -61,7 +61,8 @@ module.exports = {
         ['insuranceType debe existir en tbl_tipos_seguro.', 'INSURANCE_TYPE_NOT_FOUND'],
         ['premium debe ser al menos la prima mínima del tipo de seguro.', 'PREMIUM_BELOW_MINIMUM'],
         ['expirationDate debe ser posterior a startDate.', 'EXPIRATION_BEFORE_START'],
-        ['policyNum es único.', 'POLICY_NUMBER_DUPLICATE', 409]
+        ['policyNum es único.', 'POLICY_NUMBER_DUPLICATE', 409],
+        ['Una persona (id) puede tener varias pólizas, pero no dos del mismo tipo de seguro con vigencias que se traslapan.', 'POLICY_ALREADY_ACTIVE', 409]
     ],
 
     rules(e, ctx) {
@@ -79,6 +80,12 @@ module.exports = {
         }
         if (e.expirationDate <= e.startDate) {
             ctx.fail('EXPIRATION_BEFORE_START', 'La fecha de vencimiento debe ser posterior a la de inicio.');
+        }
+
+        const overlapping = ctx.others.find(other => other.id === e.id && other.insuranceType === e.insuranceType
+            && rangesOverlap(e.startDate, e.expirationDate, other.startDate, other.expirationDate));
+        if (overlapping) {
+            ctx.fail('POLICY_ALREADY_ACTIVE', `La persona ya tiene una póliza de ${e.insuranceType} vigente en esas fechas (${overlapping.policyNum}).`, 409);
         }
     },
 

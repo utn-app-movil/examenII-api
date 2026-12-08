@@ -119,12 +119,13 @@ Cada módulo expone los mismos endpoints:
 |--------|------|-------------|
 | GET | `/api/{modulo}/catalog` | Catálogo maestro: una lista por tabla de Room. Llamarlo al abrir la Activity y hacer `@Upsert`. |
 | GET | `/api/{modulo}?filtro=valor` | Lista (filtros combinables, ver Swagger). Todos los módulos aceptan además `createdBy` y `updatedBy` |
-| GET | `/api/{modulo}/{id}` | Un registro (`id` = cédula) |
-| POST | `/api/{modulo}` | Crear (201); el cuerpo trae la cédula en `id` y el usuario logueado en `createdBy` |
-| PUT | `/api/{modulo}/{id}` | Actualizar; acepta cuerpo completo o parcial, siempre con `createdBy` |
-| DELETE | `/api/{modulo}/{id}` | Eliminar; devuelve el registro eliminado |
+| GET | `/api/{modulo}?id={cédula}` | Todos los registros de una persona |
+| GET | `/api/{modulo}/{recordId}` | Un registro (`recordId` generado por la API, p. ej. `EXCH-0001`) |
+| POST | `/api/{modulo}` | Crear (201); el cuerpo trae la cédula en `id` y el usuario logueado en `createdBy`; la respuesta trae el `recordId` generado |
+| PUT | `/api/{modulo}/{recordId}` | Actualizar; acepta cuerpo completo o parcial, siempre con `createdBy` |
+| DELETE | `/api/{modulo}/{recordId}` | Eliminar; devuelve el registro eliminado |
 
-Todos los módulos empiezan con los **atributos de la persona** de la sección 4: `id` (cédula, `txtId`), `name`
+Cada registro empieza con `recordId` (lo genera la API) y sigue con los **atributos de la persona** de la sección 4: `id` (cédula, `txtId`), `name`
 (`applicantName` en Recru, `tenantName` en Rent, `patientName` en Vac), `firstName`, `lastName`, `phone`
 (`originPhone` en Sin), `email` y `address`. Después vienen los atributos propios del módulo
 (`*` = calculado por el servidor):
@@ -195,10 +196,14 @@ Ejemplo de cuerpo (`POST /api/appointments`), igual al JSON de la especificació
 
 ### Convenciones
 
-- **Id = cédula**: el `id` de cada registro es la cédula / identificación de la persona (`txtId`, de 9 a 12 dígitos y sin
-  guiones). La app lo envía en el `POST` y lo usa en `GET` / `PUT` / `DELETE /api/{modulo}/{id}`. Una cédula se registra
-  una sola vez por módulo (409 `RECORD_ALREADY_EXISTS`); en un `PUT` no se puede cambiar (un `id` en el cuerpo se ignora).
-  Después de eliminar el registro, la cédula se puede registrar de nuevo.
+- **recordId**: identifica cada registro. Lo genera la API en el `POST` con el prefijo de la Activity y un consecutivo
+  (`APP-0001`, `EXCH-0002`, `WAT-0010`...); es la clave primaria en Room y el valor de `{recordId}` en
+  `GET` / `PUT` / `DELETE`. No distingue mayúsculas y no cambia; un `recordId` enviado en el cuerpo se ignora. El
+  consecutivo sigue después del mayor guardado.
+- **id = cédula de la persona** (`txtId`, de 9 a 12 dígitos y sin guiones): **se puede repetir**, porque una persona puede
+  tener varios registros en un módulo (varios cambios de divisas, citas, vuelos...). `GET /api/{modulo}?id={cédula}`
+  devuelve todos los registros de una persona. En un `PUT` la cédula se puede corregir. Lo que una persona **no** puede
+  repetir lo define cada módulo (ver [Registros por persona](#registros-por-persona-qué-no-se-puede-repetir)).
 - **Persona**: `phone` / `originPhone` / `recipientPhone` con 8 dígitos; `email` con formato válido, se guarda en minúscula.
 - **Fechas**: `YYYY-MM-DD`; fecha y hora: `YYYY-MM-DD HH:mm`, en la zona horaria del servidor.
 - **Auditoría**: ver la sección siguiente.
@@ -206,6 +211,41 @@ Ejemplo de cuerpo (`POST /api/appointments`), igual al JSON de la especificació
 - **Valores de catálogo**: se comparan sin distinguir mayúsculas ni tildes (`"pediatria"` = `"Pediatría"`) y se guardan con la ortografía oficial del catálogo.
 - **Reglas de fecha** (cita, evento y vuelo futuros; oferta, ingreso, despacho, carga y Sinpe no futuros): se validan al crear y al cambiar la fecha, de modo que un registro antiguo se puede editar sin cambiar su fecha.
 - **Errores**: ver más abajo.
+
+### Registros por persona (qué no se puede repetir)
+
+Una persona (cédula) puede tener varios registros en cada módulo. Estas reglas evitan los duplicados que no tienen
+sentido (409 salvo que se indique otro código):
+
+| Módulo | Se permite | No se permite | Código |
+|--------|-----------|---------------|--------|
+| App | Varias citas por paciente | Dos citas del paciente a la misma hora; dos citas de la misma especialidad el mismo día | `PATIENT_SCHEDULE_CONFLICT`, `APPOINTMENT_ALREADY_SCHEDULED` |
+| Bid | Volver a ofertar por un artículo cuando otro lo superó | Superar la propia oferta cuando ya es la más alta | `BIDDER_ALREADY_WINNING` |
+| Cli | Una persona de contacto con varias empresas | Repetir la cédula jurídica | `CORPORATE_ID_DUPLICATE` |
+| Dash | Un registro por mes | Dos registros de la persona en el mismo mes y año | `CONTRIBUTION_ALREADY_REGISTERED` |
+| Ens | Varias pólizas | Dos pólizas del mismo tipo con vigencias traslapadas; repetir `policyNum` | `POLICY_ALREADY_ACTIVE`, `POLICY_NUMBER_DUPLICATE` |
+| Eve | Inscribirse en varios eventos | Inscribirse dos veces en el mismo evento (sede y fecha); un asiento ocupado | `ALREADY_REGISTERED_FOR_EVENT`, `SEAT_ALREADY_TAKEN` |
+| Exch | **Varios cambios de divisas, también el mismo día** | Superar el **límite diario por persona y moneda** (`dailyLimit` de `tbl_monedas`: USD 2000, EUR 2000); registrar dos veces el mismo cambio (misma fecha y hora) | 400 `DAILY_EXCHANGE_LIMIT_EXCEEDED`, `EXCHANGE_ALREADY_REGISTERED` |
+| Fli | Reservar varios vuelos | Reservar dos veces el mismo vuelo (número y día); un número de vuelo con otra ruta o aerolínea ese día | `PASSENGER_ALREADY_BOOKED`, `FLIGHT_NUMBER_CONFLICT` |
+| Inv | Varios ingresos del mismo producto | Un `productCode` con otro nombre; dos ingresos del producto a la misma fecha y hora | `PRODUCT_CODE_CONFLICT`, `ENTRY_ALREADY_REGISTERED` |
+| Lib | Varias reservas | Reservar un libro ya reservado en la misma sede en fechas traslapadas | `BOOK_ALREADY_RESERVED` |
+| Lic | Varios trámites (renovaciones) | Usar dos veces el mismo dictamen médico (`medicalCode`) | `MEDICAL_CODE_DUPLICATE` |
+| Mark | Repetir una campaña en otras fechas | La misma campaña en el mismo canal con fechas traslapadas | `CAMPAIGN_ALREADY_EXISTS` |
+| Med | Varias recetas | Dos recetas del paciente a la misma fecha y hora | `PRESCRIPTION_ALREADY_REGISTERED` |
+| Notif | Varias notificaciones | Dos notificaciones **sin leer** con el mismo título | `NOTIFICATION_ALREADY_PENDING` |
+| Pay | **Un solo registro por empleado** (no hay periodo: se actualiza con `PUT`) | Registrar de nuevo al empleado | `EMPLOYEE_ALREADY_IN_PAYROLL` |
+| Payen | Varias pólizas | Repetir `policyNumber` | `POLICY_NUMBER_DUPLICATE` |
+| Pha | Varias ventas | Dos ventas a la persona a la misma fecha y hora | `SALE_ALREADY_REGISTERED` |
+| Prod | Varias órdenes | Repetir `orderNum` | `ORDER_NUMBER_DUPLICATE` |
+| Recru | Postularse a varios puestos | Postularse dos veces al mismo puesto | `ALREADY_APPLIED` |
+| Recy | Varias entregas | (sin restricción) | |
+| Rent | Varios alquileres | Un inmueble alquilado en fechas traslapadas | `PROPERTY_ALREADY_RENTED` |
+| Ship | Varios envíos | Repetir `containerNum` | `CONTAINER_NUMBER_DUPLICATE` |
+| Sin | Varias transferencias al día | Superar el límite diario por teléfono de origen; la misma transferencia dos veces (teléfonos, fecha y hora) | 400 `DAILY_LIMIT_EXCEEDED`, `TRANSFER_ALREADY_REGISTERED` |
+| Train | Repetir un curso perdido | Registrar de nuevo un curso ya aprobado | `COURSE_ALREADY_APPROVED` |
+| Vac | Varias vacunas | Dos registros de la misma vacuna (las dosis se actualizan con `PUT`) | `VACCINE_ALREADY_REGISTERED` |
+| Veh | Varias cargas | Un vehículo de otra persona; dos cargas del vehículo a la misma fecha y hora | `VEHICLE_OWNER_MISMATCH`, `CHARGE_ALREADY_REGISTERED` |
+| Wat | Varias lecturas de un medidor | Un medidor de otra persona; la misma lectura dos veces | `METER_OWNER_MISMATCH`, `READING_ALREADY_REGISTERED` |
 
 ### Auditoría (sección 1.5: quién crea y quién actualiza)
 
@@ -245,22 +285,21 @@ Toda respuesta con HTTP distinto de 200 / 201 usa el mismo sobre, con `responseC
 y el mensaje en español, listo para mostrarlo al usuario (sin detalles técnicos):
 
 ```json
-{ "data": null, "responseCode": "RECORD_NOT_FOUND", "message": "No se encontró la cita con id '999999999'." }
+{ "data": null, "responseCode": "RECORD_NOT_FOUND", "message": "No se encontró la cita con recordId 'APP-9999'." }
 ```
 
 | HTTP | responseCode | Cuándo | message |
 |------|--------------|--------|---------|
 | 400 | `VALIDATION_ERROR` | Campos requeridos (incluido `createdBy`), tipo o formato inválido; el cuerpo no es un objeto JSON. `data` = `[{ field, message }]` | `Datos inválidos: id (Campo requerido.); ...` |
 | 400 | `CREATED_BY_MISMATCH` | `createdBy` no es el usuario del token | `createdBy ('USR-002') no coincide con el usuario de la sesión (USR-001).` |
-| 400 / 409 | Código de la regla (`DOCTOR_SPECIALTY_MISMATCH`, `CORPORATE_ID_DUPLICATE`...) | Regla de negocio del módulo | Explica la regla con los valores de la solicitud |
-| 409 | `RECORD_ALREADY_EXISTS` | `POST` con una cédula ya registrada en el módulo | `Ya existe una cita con id '101110222'.` |
+| 400 / 409 | Código de la regla (`DOCTOR_SPECIALTY_MISMATCH`, `EXCHANGE_ALREADY_REGISTERED`...) | Regla de negocio del módulo o registro repetido (ver [Registros por persona](#registros-por-persona-qué-no-se-puede-repetir)) | Explica la regla con los valores de la solicitud |
 | 400 | `INVALID_FILTER` | Filtro de la lista con un valor del tipo incorrecto | `Filtro 'minSalary' inválido: se esperaba un número.` |
 | 400 | `INVALID_JSON` | El cuerpo no es JSON válido | El cuerpo de la solicitud no es un JSON válido. |
 | 400 | `INVALID_BODY` | El cuerpo no se pudo leer (p. ej. gzip dañado) | No se pudo leer el cuerpo de la solicitud. |
 | 400 | `INVALID_URL` | La URL tiene un `%` mal codificado | La URL contiene caracteres mal codificados. |
 | 401 | `UNAUTHORIZED` / `INVALID_TOKEN` / `TOKEN_EXPIRED` | Falta el token, no es válido o venció | (ver Swagger) |
 | 401 | `INVALID_CREDENTIALS` | Login con usuario o contraseña incorrectos | Usuario o contraseña incorrectos. |
-| 404 | `RECORD_NOT_FOUND` | Id inexistente (GET, PUT, DELETE) | Nombra el registro y el id |
+| 404 | `RECORD_NOT_FOUND` | `recordId` inexistente (GET, PUT, DELETE) | Nombra el registro y el `recordId` |
 | 404 | `PROVINCE_NOT_FOUND` / `CANTON_NOT_FOUND` | Id territorial inexistente | Nombra el id |
 | 404 | `ENDPOINT_NOT_FOUND` | Ruta o método inexistente | Endpoint no encontrado. |
 | 413 | `PAYLOAD_TOO_LARGE` | Cuerpo de más de 100 KB | El cuerpo de la solicitud supera el tamaño máximo permitido (100 KB). |
@@ -268,7 +307,7 @@ y el mensaje en español, listo para mostrarlo al usuario (sin detalles técnico
 | 500 | `INTERNAL_ERROR` | Error inesperado (se registra en el log del servidor) | Error interno del servidor. |
 
 Orden de validación de un `POST` / `PUT`: campos y `createdBy` (400) → `createdBy` = usuario del token (400) →
-cédula no registrada (409) → reglas de negocio del módulo (400 / 409) → valores únicos (409).
+reglas de negocio del módulo (400 / 409) → valores que no se pueden repetir (409).
 
 Los códigos y mensajes generales están en [src/utils/httpErrors.js](src/utils/httpErrors.js). En Swagger, cada operación
 muestra un ejemplo por cada código de error posible (incluida cada regla de negocio del módulo).
@@ -280,45 +319,46 @@ La tabla completa por módulo (regla y código de error) está en la descripció
 
 | Módulo | Reglas y cálculos |
 |--------|-------------------|
-| App | `appointmentDateTime` posterior a ahora; el médico debe atender la especialidad; un médico no tiene dos citas a la misma hora (409) |
-| Bid | Primera oferta >= precio base; las siguientes > máxima previa + incremento mínimo; fecha no futura; una sola oferta adjudicada por artículo (409) |
+| App | `appointmentDateTime` posterior a ahora; el médico debe atender la especialidad; un médico no tiene dos citas a la misma hora (409); el paciente tampoco, ni dos citas de la misma especialidad el mismo día (409) |
+| Bid | Primera oferta >= precio base; las siguientes > máxima previa + incremento mínimo; fecha no futura; una sola oferta adjudicada por artículo (409); no superar la propia oferta más alta (409) |
 | Cli | Provincia / cantón / distrito en cascada; al menos un servicio de `tbl_servicios`; `corporateId` de 10 dígitos y único (409) |
-| Dash | `month` 1-12; `year` = año fiscal activo de `tbl_ano_fiscal` (el actual) |
-| Ens | Prima >= prima mínima del tipo de seguro; `expirationDate > startDate`; `policyNum` único (409) |
-| Eve | Sede del catálogo y tipo de evento de los datos de referencia; `dateTime` posterior a ahora; un asiento por sede y fecha (409) |
-| Exch | `exchangeRate` = tasa oficial de `tbl_tasas_cambio` para `currencyType` (USD, EUR); `totalAmountToPay = amountToExchange * exchangeRate` |
-| Fli | Aeropuertos y aerolínea del catálogo (por nombre o código); `origin != destination`; vuelo futuro; 1-9 pasajeros |
-| Inv | `quantity > 0`, `unitCost > 0`; proveedor del catálogo; ingreso no futuro |
-| Lib | Libros de los datos de referencia `tbl_libros` (al menos uno); `retDate > resDate` y dentro del plazo de la sede (`maxLoanDays`) |
-| Lic | Uno o varios tipos de `tbl_tipos_licencia`; `score > 65` |
-| Mark | `budget` <= límite del canal; `endDate > startDate` |
+| Dash | `month` 1-12; `year` = año fiscal activo de `tbl_ano_fiscal` (el actual); un registro por persona, mes y año (409) |
+| Ens | Prima >= prima mínima del tipo de seguro; `expirationDate > startDate`; `policyNum` único (409); sin dos pólizas del mismo tipo traslapadas por persona (409) |
+| Eve | Sede del catálogo y tipo de evento de los datos de referencia; `dateTime` posterior a ahora; un asiento por sede y fecha (409); una inscripción por persona y evento (409) |
+| Exch | `exchangeRate` = tasa oficial de `tbl_tasas_cambio` para `currencyType` (USD, EUR); `totalAmountToPay = amountToExchange * exchangeRate`; límite diario **acumulado** por persona y moneda (`dailyLimit`: USD 2000, EUR 2000) |
+| Fli | Aeropuertos y aerolínea del catálogo (por nombre o código); `origin != destination`; vuelo futuro; 1-9 pasajeros; una reserva por persona y vuelo; el número de vuelo mantiene su ruta ese día (409) |
+| Inv | `quantity > 0`, `unitCost > 0`; proveedor del catálogo; ingreso no futuro; `productCode` con un solo nombre (409) |
+| Lib | Libros de los datos de referencia `tbl_libros` (al menos uno); `retDate > resDate` y dentro del plazo de la sede (`maxLoanDays`); un libro no se reserva dos veces en fechas traslapadas (409) |
+| Lic | Uno o varios tipos de `tbl_tipos_licencia`; `score > 65`; `medicalCode` único (409) |
+| Mark | `budget` <= límite del canal; `endDate > startDate`; sin la misma campaña y canal en fechas traslapadas (409) |
 | Med | Uno o varios medicamentos de `tbl_farmacos`; presión `sistólica/diastólica` con sistólica mayor |
 | Notif | Prioridad de `tbl_prioridades`; mensaje de 10 a 500 caracteres |
-| Pay | `deductions = grossSalary * Σ % de ley activos` (CCSS 10.67 %); `netSalary = grossSalary + extraHours * overtimeRate - deductions` |
+| Pay | `deductions = grossSalary * Σ % de ley activos` (CCSS 10.67 %); `netSalary = grossSalary + extraHours * overtimeRate - deductions`; un registro por empleado (409) |
 | Payen | `premium < coverage`; prima y cobertura >= las mínimas de la aseguradora; `policyNumber` único (409) |
 | Pha | Tipos de medicamento de `tbl_catalogos_medicamentos`; despacho no futuro |
 | Prod | Productos A / B / C (datos de referencia) y empresa destino del catálogo; `deliveryDate > startDate`; `orderNum` único (409) |
-| Recru | Grado académico >= el exigido por la vacante; `status` Recibido / Entrevistado / Contratado / Rechazado |
+| Recru | Grado académico >= el exigido por la vacante; `status` Recibido / Entrevistado / Contratado / Rechazado; una postulación por persona y puesto (409) |
 | Recy | `pointsEarned = weightKg * puntos por kg` del material |
 | Rent | El inmueble debe estar en la provincia / cantón / distrito elegidos; `endDate > startDate`; `deposit >= 50 %` de la renta; sin contratos traslapados por inmueble (409) |
 | Ship | Producto que requiere frío en contenedor refrigerado; `temp` en el rango y `weight` <= carga máxima del tipo; `containerNum` único (409) |
 | Sin | Teléfonos de 8 dígitos y distintos; fecha no futura; límite diario **acumulado** por `originPhone` (100 000) |
-| Train | `approved = grade >= 70` (tbl_nota_minima) |
-| Vac | `totalDoses` del catálogo; `appliedDoses <= totalDoses`; con el esquema incompleto `nextDoseDate` es obligatoria y futura; completo → `null` |
-| Veh | Batería 0-100 y `finalBattery > initialBattery`; marca y tipo del catálogo; carga no futura |
-| Wat | Ubicación en cascada; sector de la provincia (datos de referencia); `consumptionM3 = currentReading - previousReading`; `estimatedCost = consumptionM3 * tarifa m³` de la provincia; `meterNumber` único (409) |
+| Train | `approved = grade >= 70` (tbl_nota_minima); un curso aprobado no se registra de nuevo (409) |
+| Vac | `totalDoses` del catálogo; `appliedDoses <= totalDoses`; con el esquema incompleto `nextDoseDate` es obligatoria y futura; completo → `null`; un registro por paciente y vacuna (409) |
+| Veh | Batería 0-100 y `finalBattery > initialBattery`; marca y tipo del catálogo; carga no futura; el vehículo pertenece a una persona (409) |
+| Wat | Ubicación en cascada; sector de la provincia (datos de referencia); `consumptionM3 = currentReading - previousReading`; `estimatedCost = consumptionM3 * tarifa m³` de la provincia; el medidor pertenece a una persona y cada lectura se registra una vez (409) |
 
 Con los catálogos incluidos, los JSON de ejemplo de la especificación dan exactamente los valores esperados
 (por ejemplo, divisas: 100 USD = 51 550; planilla: deducciones 128 040 y neto 1 121 960; reciclaje: 125 puntos; agua: 17 500).
 
 ## Almacenamiento (archivos JSON)
 
-- `data/<modulo>.json`: registros de cada módulo (`appointments.json`, `bids.json`…), identificados por la cédula.
+- `data/<modulo>.json`: registros de cada módulo (`appointments.json`, `bids.json`…), identificados por `recordId`.
 - Las escrituras son atómicas (archivo temporal + rename) y se serializan con un candado, así que las peticiones simultáneas no pierden datos.
 - Los catálogos maestros, el territorio y los usuarios son datos de solo lectura versionados en el código: cada archivo de [src/modules/](src/modules/), [src/data/territory.js](src/data/territory.js) y [src/data/users.json](src/data/users.json).
 
 `npm run seed` crea los archivos que falten con el JSON de ejemplo de cada módulo de la especificación (con `createdBy: "SYSTEM"`)
-y agrega los campos de auditoría a los registros guardados antes de que existieran (`createdBy: "SYSTEM"`, los demás en `null`);
+y completa los registros guardados por versiones anteriores: les asigna un `recordId` (en el orden del archivo) y los campos de
+auditoría (`createdBy: "SYSTEM"`, los demás en `null`);
 `npm run seed -- --force` restablece todos los archivos de datos (y borra el antiguo `data/sequences.json`, que ya no se usa).
 
 ## Estructura
@@ -348,7 +388,7 @@ Importe [postman_collection.json](postman_collection.json) y ajuste la variable 
 - **00. Errores generales**: JSON mal formado, charset no soportado, URL mal codificada, endpoint inexistente.
 - **00. Monedas**: tipos de cambio (`/api/currencies/rates`).
 - **00. Territorio**: jerarquía y spinners en cascada.
-- **01 a 27**: una carpeta por módulo, para el Collection Runner: catálogo, crear con la cédula en `id` y `createdBy` = `{{userId}}`, listar, filtrar, listar creados por mí (`createdBy`), obtener, actualizar (verifica `updatedBy`), cuerpo vacío (incluye `createdBy` requerido), cédula ya registrada (409), `createdBy` de otro usuario (400), **una petición por cada regla de negocio** (con otra cédula), eliminar y comprobar el 404. Cada carpeta crea su propio registro y lo elimina al final.
+- **01 a 27**: una carpeta por módulo, para el Collection Runner: catálogo, crear con la cédula en `id` y `createdBy` = `{{userId}}` (guarda el `recordId` generado), listar, filtrar, listar creados por mí (`createdBy`), listar por cédula (`?id=`), obtener por `recordId`, actualizar (verifica `updatedBy`), cuerpo vacío (incluye `createdBy` requerido), `createdBy` de otro usuario (400), **una petición por cada regla de negocio** (incluidas las de registros repetidos), **otro registro de la misma persona** (201, con su propio `recordId`) y su eliminación, eliminar y comprobar el 404. Cada carpeta crea su propio registro y lo elimina al final.
 
 Cada petición tiene aserciones. Las fechas relativas (`futureDate`, `pastDateTime`…) se calculan antes de cada petición.
 
@@ -363,12 +403,12 @@ npm run test:integration
 | Carpeta | Qué cubre |
 |---------|-----------|
 | `tests/unit/utils` | Fechas (meses, años bisiestos, días), texto, redondeo, JWT, contraseñas |
-| `tests/unit/services` | Validador de campos, CrudService genérico (CRUD, filtros, orden, unicidad, cédula como id, `createdBy` requerido y validado contra la sesión), auditoría y `npm run seed`, login, tipos de cambio, territorio |
-| `tests/unit/modules` | Los 27 módulos: atributos de la persona, el catálogo devuelve exactamente las tablas de Room de la Activity (los datos de referencia no se devuelven), el JSON de la especificación (mismas propiedades y orden) reproduce sus cálculos, códigos documentados, y reglas y cálculos con casos límite |
-| `tests/unit/repositories`, `tests/unit/middleware` | Archivos JSON (transacciones, rollback, concurrencia); auth, errores y 404 |
+| `tests/unit/services` | Validador de campos, CrudService genérico (CRUD, `recordId` generado, filtros, orden, unicidad por campo / por día / condicional, la cédula se puede repetir, `createdBy` requerido y validado contra la sesión), auditoría y `npm run seed`, login, tipos de cambio, territorio |
+| `tests/unit/modules` | Los 27 módulos: atributos de la persona, el catálogo devuelve exactamente las tablas de Room de la Activity (los datos de referencia no se devuelven), el JSON de la especificación (mismas propiedades y orden) reproduce sus cálculos, códigos documentados, reglas y cálculos con casos límite, y qué puede repetir una misma persona en cada módulo |
+| `tests/unit/repositories`, `tests/unit/middleware` | Archivos JSON (transacciones, rollback, concurrencia, `recordId` consecutivo sin repetirse); auth, errores y 404 |
 | `tests/integration/auth.api.test.js` | Login y protección con token |
 | `tests/integration/territory.api.test.js` | Tipos de cambio y jerarquía territorial; el login no los devuelve; el territorio (Cli, Eve, Rent, Wat) y los tipos de cambio (solo Exch) en el catálogo de cada módulo que los necesita (y no en los demás) |
-| `tests/integration/modules.api.test.js` | Los 27 módulos por HTTP: catálogo, ciclo CRUD completo con la cédula como id, cédula repetida (409), persistencia en JSON, filtros, cada regla de negocio y auditoría (`createdBy` requerido y validado; crea `USR-001`, actualiza `USR-002`) |
+| `tests/integration/modules.api.test.js` | Los 27 módulos por HTTP: catálogo, ciclo CRUD completo por `recordId`, otro registro de la misma cédula (201) y los registros que no se pueden repetir (409), límite diario de divisas, persistencia en JSON, filtros, cada regla de negocio y auditoría (`createdBy` requerido y validado; crea `USR-001`, actualiza `USR-002`) |
 | `tests/integration/errors.api.test.js` | Todas las respuestas de error (400, 401, 404, 409, 413, 415, 500) por HTTP: `responseCode` y `message` no vacíos, sin texto técnico, y documentados en Swagger para ese endpoint |
 | `tests/integration/openapi.spec.test.js` | Contrato Swagger: `docs/swagger.yaml` al día, `$ref`, rutas documentadas = implementadas, códigos, ejemplos y respuestas reales contra los esquemas |
 | `tests/integration/postman.collection.test.js` | Ejecuta toda la colección de Postman contra la app y verifica sus aserciones |

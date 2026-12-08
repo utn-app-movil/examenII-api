@@ -12,7 +12,10 @@ const PRE_REQUEST = [
     "pm.collectionVariables.set('pastDate', shift(-5));",
     "pm.collectionVariables.set('futureDateTime', shift(30) + ' 10:30');",
     "pm.collectionVariables.set('futureDateTime2', shift(31) + ' 15:00');",
+    "pm.collectionVariables.set('futureDateTime3', shift(31) + ' 08:00');",
     "pm.collectionVariables.set('pastDateTime', shift(-5) + ' 09:00');",
+    "pm.collectionVariables.set('pastDateTime2', shift(-5) + ' 14:00');",
+    "pm.collectionVariables.set('pastDateTime3', shift(-6) + ' 09:00');",
     "pm.collectionVariables.set('currentYear', new Date().getFullYear());"
 ];
 

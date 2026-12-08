@@ -50,13 +50,19 @@ module.exports = {
     businessRules: [
         ['grade entre 0 y 100; hours > 0.', 'VALIDATION_ERROR'],
         ['courseName debe existir en tbl_cursos.', 'COURSE_NOT_FOUND'],
-        ['approved = grade >= minGrade de tbl_nota_minima (70) (calculado).', null]
+        ['approved = grade >= minGrade de tbl_nota_minima (70) (calculado).', null],
+        ['Una persona (id) puede repetir un curso que perdió, pero no registrarlo de nuevo si ya lo aprobó.', 'COURSE_ALREADY_APPROVED', 409]
     ],
 
     rules(e, ctx) {
         e.courseName = ctx.lookup('courses', e.courseName, {
             code: 'COURSE_NOT_FOUND', message: `El curso '${e.courseName}' no existe.`
         }).name;
+
+        const passed = ctx.others.find(other => other.id === e.id && other.courseName === e.courseName && other.approved);
+        if (passed) {
+            ctx.fail('COURSE_ALREADY_APPROVED', `La persona ya aprobó ${e.courseName} (nota ${passed.grade}).`, 409);
+        }
     },
 
     compute(e, ctx) {

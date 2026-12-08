@@ -58,10 +58,15 @@ module.exports = {
 
     sort: [['dateTime', 'desc']],
 
+    unique: [
+        { fields: ['medicalCode'], code: 'MEDICAL_CODE_DUPLICATE', message: 'Ese dictamen médico ya se usó en otro trámite.' }
+    ],
+
     businessRules: [
         ['Debe seleccionar al menos un tipo de licencia.', 'VALIDATION_ERROR'],
         ['Cada tipo de licencia debe existir en tbl_tipos_licencia.', 'LICENSE_TYPE_NOT_FOUND'],
-        ['score debe ser mayor a 65 para emitir o renovar la licencia.', 'SCORE_TOO_LOW']
+        ['score debe ser mayor a 65 para emitir o renovar la licencia.', 'SCORE_TOO_LOW'],
+        ['Una persona (id) puede tener varios trámites (renovaciones), pero cada dictamen médico (medicalCode) se usa una sola vez.', 'MEDICAL_CODE_DUPLICATE', 409]
     ],
 
     rules(e, ctx) {

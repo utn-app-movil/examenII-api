@@ -48,9 +48,14 @@ module.exports = {
 
     sort: [['year', 'desc'], ['month', 'desc']],
 
+    unique: [
+        { fields: ['id', 'year', 'month'], code: 'CONTRIBUTION_ALREADY_REGISTERED', message: 'La persona ya tiene un registro de aportes para ese mes y año.' }
+    ],
+
     businessRules: [
         ['month debe estar entre 1 y 12.', 'VALIDATION_ERROR'],
-        ['year debe coincidir con el año fiscal activo de tbl_ano_fiscal (se valida al crear o al cambiarlo).', 'FISCAL_YEAR_NOT_ACTIVE']
+        ['year debe coincidir con el año fiscal activo de tbl_ano_fiscal (se valida al crear o al cambiarlo).', 'FISCAL_YEAR_NOT_ACTIVE'],
+        ['Una persona (id) tiene un solo registro por mes y año (puede tener uno por cada mes).', 'CONTRIBUTION_ALREADY_REGISTERED', 409]
     ],
 
     rules(e, ctx) {

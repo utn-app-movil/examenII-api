@@ -52,12 +52,17 @@ module.exports = {
 
     sort: [['nextDoseDate', 'asc']],
 
+    unique: [
+        { fields: ['id', 'vaccineName'], code: 'VACCINE_ALREADY_REGISTERED', message: 'El paciente ya tiene esa vacuna registrada; actualice sus dosis aplicadas.' }
+    ],
+
     businessRules: [
         ['vaccineName debe existir en tbl_catalogo_vacunas.', 'VACCINE_NOT_FOUND'],
         ['appliedDoses no puede superar totalDoses de la vacuna.', 'DOSES_EXCEEDED'],
         ['Si appliedDoses < totalDoses, nextDoseDate es obligatorio.', 'NEXT_DOSE_DATE_REQUIRED'],
         ['nextDoseDate debe ser posterior a hoy (se valida al crear o al cambiarla).', 'NEXT_DOSE_DATE_NOT_FUTURE'],
-        ['totalDoses = dosis del esquema en tbl_catalogo_vacunas (calculado); nextDoseDate = null con el esquema completo.', null]
+        ['totalDoses = dosis del esquema en tbl_catalogo_vacunas (calculado); nextDoseDate = null con el esquema completo.', null],
+        ['Un paciente (id) puede tener varias vacunas, pero un solo registro por vacuna (las dosis se actualizan con PUT).', 'VACCINE_ALREADY_REGISTERED', 409]
     ],
 
     rules(e, ctx) {

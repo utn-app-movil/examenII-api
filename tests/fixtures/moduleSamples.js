@@ -8,10 +8,16 @@
  *   filter        query that must return the created record
  *   update        PUT body (partial, with createdBy) and expectUpdate: values after the update
  *   invalid       [name, POST body, HTTP status, responseCode] - evaluated after the update;
- *                 they use another cédula (OTHER_ID), so the id is never the reason they fail
+ *                 w(...) uses another person (OTHER_ID); same(...) keeps the cédula of the
+ *                 created record, for the rules about what one person may not repeat
+ *   again         another POST of the SAME person (same cédula) that must be accepted (201):
+ *                 a person can have many records (null when the module allows only one)
+ *   againInvalid  cases evaluated while `again` exists (then it is deleted)
  *
  * Placeholders (resolved by tests/helpers/sampleVars.js and by the Postman pre-request script):
- *   {{today}} {{futureDate}} {{pastDate}} {{futureDateTime}} {{futureDateTime2}} {{pastDateTime}} {{currentYear}}
+ *   {{today}} {{futureDate}} {{pastDate}} {{futureDateTime}} {{futureDateTime2}} {{futureDateTime3}}
+ *   {{pastDateTime}} {{pastDateTime2}} {{pastDateTime3}} {{currentYear}}
+ *   (futureDateTime3 is the same day as futureDateTime2; pastDateTime2 the same day as pastDateTime)
  *   {{userId}}: id of the logged-in user (createdBy); Postman takes it from the login,
  *               the tests from the token of each agent (tests/helpers/testApp.js)
  * {{currentYear}} is numeric.
@@ -37,6 +43,9 @@ const update = fields => ({ ...fields, createdBy: '{{userId}}' });
 /** Invalid variant: another person (OTHER_ID) with some values changed. */
 const w = (base, patch) => ({ ...base, id: OTHER_ID, ...patch, createdBy: '{{userId}}' });
 
+/** Variant of the SAME person (same cédula) with some values changed. */
+const same = (base, patch = {}) => ({ ...base, ...patch, createdBy: '{{userId}}' });
+
 const appointment = body('101010101', { doctorName: 'Dra. Ana López', specialty: 'pediatria', appointmentDateTime: '{{futureDateTime}}' });
 const bid = body('102020202', { articleCode: 'art-003', description: 'Oferta de prueba', bidAmount: 210000, bidDateTime: '{{pastDateTime}}' });
 const client = body('103030303', { companyName: 'Postman Corp', corporateId: '3101999888', province: 'san jose', canton: 'escazu', district: 'san rafael', services: ['desarrollo', 'Soporte'] });
@@ -45,9 +54,9 @@ const policy = body('105050505', { policyNum: 'pol-postman-1', company: 'ins', i
 const event = body('106060606', { institution: 'UTN', venue: 'auditorio principal', seatNum: 'a-12', eventType: 'congreso academico', dateTime: '{{futureDateTime}}' });
 const exchange = body('107070707', { exchangeRate: 1, amountToExchange: 100, currencyType: 'usd', bank: 'bac credomatic', dateTime: '{{pastDateTime}}' });
 const flight = body('108080808', { flightNumber: 'av-640', origin: 'SJO', destination: 'Bogotá (BOG)', airline: 'avianca', passengers: 2, dateTime: '{{futureDateTime}}' });
-const entry = body('109090909', { productCode: 'prod-102', productName: 'Teclado Postman', quantity: 50, supplier: 'logitech cr', unitCost: 25000, dateTime: '{{pastDateTime}}' });
+const entry = body('109090909', { productCode: 'prod-9102', productName: 'Teclado Postman', quantity: 50, supplier: 'logitech cr', unitCost: 25000, dateTime: '{{pastDateTime}}' });
 const reservation = body('110101010', { reservedBooks: ['don quijote', 'Cien Años de Soledad'], branch: 'sede central alajuela', resDate: '{{futureDateTime}}', retDate: '{{futureDateTime2}}' });
-const license = body('111111111', { licenseTypes: ['a1', 'B1'], medicalCode: 'med-9928', score: 85, dateTime: '{{pastDateTime}}' });
+const license = body('111111111', { licenseTypes: ['a1', 'B1'], medicalCode: 'med-99280', score: 85, dateTime: '{{pastDateTime}}' });
 const campaign = body('112121212', { campaignName: 'Campaña Postman', channel: 'redes sociales', budget: 2000000, actualExpense: 1450000, active: true, startDate: '2025-01-01', endDate: '2025-03-31' });
 const prescription = body('113131313', { medications: ['amoxicilina 500mg', 'Ibuprofeno 400mg'], bloodPressure: '120/80', weight: 70.5, height: 1.75, oxygen: 98, dateTime: '{{pastDateTime}}' });
 const notification = body('114141414', { title: 'Aviso Postman', message: 'Mensaje de prueba desde Postman.', priority: 'alta', read: false });
@@ -62,7 +71,7 @@ const shipment = body('122222222', { containerNum: 'cont-990001', containerType:
 const sinpe = body('123232323', { recipientPhone: '87654321', recipientName: 'Destinatario Postman', amount: 15000, description: 'Pago almuerzo', dateTime: '{{pastDateTime}}' }, { phoneField: 'originPhone' });
 const training = body('124242424', { courseName: 'android kotlin avanzado', instructor: 'Ing. Esteban Vega', hours: 40, grade: 85 });
 const vaccination = body('125252525', { vaccineName: 'tetanica', appliedDoses: 1, nextDoseDate: '{{futureDate}}' }, { nameField: 'patientName' });
-const vehicle = body('126262626', { vehicleId: 'veh-2024-a', rangeKm: 350, initialBattery: 15, finalBattery: 100, brand: 'byd', vehicleType: 'suv electrico', chargeDate: '{{pastDateTime}}' });
+const vehicle = body('126262626', { vehicleId: 'veh-2099-z', rangeKm: 350, initialBattery: 15, finalBattery: 100, brand: 'byd', vehicleType: 'suv electrico', chargeDate: '{{pastDateTime}}' });
 const reading = body('127272727', { province: 'Alajuela', canton: 'Alajuela Central', district: 'Alajuela', sector: 'sector norte - alajuela', meterNumber: 'med-99001', previousReading: 1250, currentReading: 1285 });
 
 module.exports = {
@@ -82,8 +91,11 @@ module.exports = {
             ['Médico inexistente', w(appointment, { doctorName: 'Dr. Nadie' }), 400, 'DOCTOR_NOT_FOUND'],
             ['Fecha con formato inválido', w(appointment, { appointmentDateTime: '15/04/2027' }), 400, 'VALIDATION_ERROR'],
             ['Cédula con letras', w(appointment, { id: '1-0101-0101' }), 400, 'VALIDATION_ERROR'],
-            ['Médico ocupado en ese horario', w(appointment, { appointmentDateTime: '{{futureDateTime2}}', doctorName: 'Dr. Mario Jiménez' }), 409, 'DOCTOR_NOT_AVAILABLE']
-        ]
+            ['Médico ocupado en ese horario', w(appointment, { appointmentDateTime: '{{futureDateTime2}}', doctorName: 'Dr. Mario Jiménez' }), 409, 'DOCTOR_NOT_AVAILABLE'],
+            ['Paciente con otra cita a la misma hora', same(appointment, { specialty: 'Medicina General', doctorName: 'Dr. Luis Mora', appointmentDateTime: '{{futureDateTime2}}' }), 409, 'PATIENT_SCHEDULE_CONFLICT'],
+            ['Paciente con otra cita de la especialidad ese día', same(appointment, { appointmentDateTime: '{{futureDateTime3}}' }), 409, 'APPOINTMENT_ALREADY_SCHEDULED']
+        ],
+        again: same(appointment, { specialty: 'Medicina General', doctorName: 'Dr. Luis Mora' })
     },
 
     bids: {
@@ -98,8 +110,10 @@ module.exports = {
             ['Artículo inexistente', w(bid, { articleCode: 'ART-999' }), 400, 'ARTICLE_NOT_FOUND'],
             ['Primera oferta bajo el precio base', w(bid, { articleCode: 'ART-004', bidAmount: 100000 }), 400, 'BID_BELOW_BASE_PRICE'],
             ['Teléfono sin 8 dígitos', w(bid, { phone: '8899' }), 400, 'VALIDATION_ERROR'],
-            ['Artículo ya adjudicado', w(bid, { bidAmount: 300000, awarded: true }), 409, 'ARTICLE_ALREADY_AWARDED']
-        ]
+            ['Artículo ya adjudicado', w(bid, { bidAmount: 300000, awarded: true }), 409, 'ARTICLE_ALREADY_AWARDED'],
+            ['Superar su propia oferta más alta', same(bid, { bidAmount: 300000 }), 409, 'BIDDER_ALREADY_WINNING']
+        ],
+        again: same(bid, { articleCode: 'ART-004', bidAmount: 500000 })
     },
 
     clients: {
@@ -116,8 +130,10 @@ module.exports = {
             ['Cantón de otra provincia', w(client, { province: 'Cartago' }), 400, 'CANTON_NOT_FOUND'],
             ['Distrito de otro cantón', w(client, { district: 'Pavas' }), 400, 'DISTRICT_NOT_FOUND'],
             ['Servicio inexistente', w(client, { services: ['Hosting'] }), 400, 'SERVICE_NOT_FOUND'],
-            ['Cédula jurídica duplicada', w(client, {}), 409, 'CORPORATE_ID_DUPLICATE']
-        ]
+            ['Cédula jurídica duplicada', w(client, {}), 409, 'CORPORATE_ID_DUPLICATE'],
+            ['La misma persona con la misma cédula jurídica', same(client, {}), 409, 'CORPORATE_ID_DUPLICATE']
+        ],
+        again: same(client, { companyName: 'Postman Dos', corporateId: '3101999777' })
     },
 
     dashboard: {
@@ -128,8 +144,10 @@ module.exports = {
         expectUpdate: { contributionsTotal: 500000 },
         invalid: [
             ['Mes fuera de rango', w(contribution, { month: 13 }), 400, 'VALIDATION_ERROR'],
-            ['Año fiscal no activo', w(contribution, { year: 2000 }), 400, 'FISCAL_YEAR_NOT_ACTIVE']
-        ]
+            ['Año fiscal no activo', w(contribution, { year: 2000 }), 400, 'FISCAL_YEAR_NOT_ACTIVE'],
+            ['Mismo mes y año de la persona', same(contribution, {}), 409, 'CONTRIBUTION_ALREADY_REGISTERED']
+        ],
+        again: same(contribution, { month: 4 })
     },
 
     'lab-tests': {
@@ -143,8 +161,10 @@ module.exports = {
             ['Tipo de seguro inexistente', w(policy, { insuranceType: 'Mascotas' }), 400, 'INSURANCE_TYPE_NOT_FOUND'],
             ['Prima bajo la mínima del tipo', w(policy, { premium: 5000 }), 400, 'PREMIUM_BELOW_MINIMUM'],
             ['Vencimiento antes del inicio', w(policy, { expirationDate: '2024-12-31' }), 400, 'EXPIRATION_BEFORE_START'],
-            ['Número de póliza duplicado', w(policy, {}), 409, 'POLICY_NUMBER_DUPLICATE']
-        ]
+            ['Número de póliza duplicado', w(policy, {}), 409, 'POLICY_NUMBER_DUPLICATE'],
+            ['Otra póliza del mismo tipo con vigencia traslapada', same(policy, { policyNum: 'POL-POSTMAN-3', startDate: '2025-06-01', expirationDate: '2026-06-01' }), 409, 'POLICY_ALREADY_ACTIVE']
+        ],
+        again: same(policy, { policyNum: 'POL-POSTMAN-2', startDate: '2026-01-01', expirationDate: '2027-01-01' })
     },
 
     events: {
@@ -158,8 +178,10 @@ module.exports = {
             ['Tipo de evento inexistente', w(event, { eventType: 'Boda' }), 400, 'EVENT_TYPE_NOT_FOUND'],
             ['Fecha en el pasado', w(event, { dateTime: '{{pastDateTime}}' }), 400, 'EVENT_DATE_NOT_FUTURE'],
             ['Asiento con formato inválido', w(event, { seatNum: 'Fila 1' }), 400, 'VALIDATION_ERROR'],
-            ['Asiento ocupado', w(event, { seatNum: 'b-7' }), 409, 'SEAT_ALREADY_TAKEN']
-        ]
+            ['Asiento ocupado', w(event, { seatNum: 'b-7' }), 409, 'SEAT_ALREADY_TAKEN'],
+            ['La persona ya está inscrita en el evento', same(event, { seatNum: 'C-3' }), 409, 'ALREADY_REGISTERED_FOR_EVENT']
+        ],
+        again: same(event, { seatNum: 'A-1', dateTime: '{{futureDateTime2}}' })
     },
 
     exchanges: {
@@ -172,8 +194,11 @@ module.exports = {
             ['Moneda inexistente', w(exchange, { currencyType: 'JPY' }), 400, 'CURRENCY_NOT_FOUND'],
             ['Colones (moneda base)', w(exchange, { currencyType: 'CRC' }), 400, 'CURRENCY_NOT_FOUND'],
             ['Banco inexistente', w(exchange, { bank: 'Banco Patito' }), 400, 'BANK_NOT_FOUND'],
-            ['Monto cero', w(exchange, { amountToExchange: 0 }), 400, 'VALIDATION_ERROR']
-        ]
+            ['Monto cero', w(exchange, { amountToExchange: 0 }), 400, 'VALIDATION_ERROR'],
+            ['Mismo cambio, misma fecha y hora', same(exchange, {}), 409, 'EXCHANGE_ALREADY_REGISTERED'],
+            ['Supera el límite diario de la persona (EUR 50 + 1960)', same(exchange, { currencyType: 'EUR', amountToExchange: 1960, dateTime: '{{pastDateTime2}}' }), 400, 'DAILY_EXCHANGE_LIMIT_EXCEEDED']
+        ],
+        again: same(exchange, { dateTime: '{{pastDateTime2}}' })
     },
 
     flights: {
@@ -187,13 +212,16 @@ module.exports = {
             ['Aeropuerto inexistente', w(flight, { destination: 'XXX' }), 400, 'AIRPORT_NOT_FOUND'],
             ['Aerolínea inexistente', w(flight, { airline: 'Volaris' }), 400, 'AIRLINE_NOT_FOUND'],
             ['Vuelo en el pasado', w(flight, { dateTime: '{{pastDateTime}}' }), 400, 'FLIGHT_DATE_NOT_FUTURE'],
-            ['Más de 9 pasajeros', w(flight, { passengers: 10 }), 400, 'VALIDATION_ERROR']
-        ]
+            ['Más de 9 pasajeros', w(flight, { passengers: 10 }), 400, 'VALIDATION_ERROR'],
+            ['La persona ya reservó ese vuelo', same(flight, { destination: 'MIA' }), 409, 'PASSENGER_ALREADY_BOOKED'],
+            ['Mismo número de vuelo con otra ruta', w(flight, {}), 409, 'FLIGHT_NUMBER_CONFLICT']
+        ],
+        again: same(flight, { flightNumber: 'AV-641', dateTime: '{{futureDateTime2}}' })
     },
 
     inventory: {
         create: entry,
-        expect: { productCode: 'PROD-102', supplier: 'Logitech CR' },
+        expect: { productCode: 'PROD-9102', supplier: 'Logitech CR' },
         filter: { supplier: 'Logitech CR', productName: 'teclado' },
         update: update({ quantity: 60 }),
         expectUpdate: { quantity: 60 },
@@ -201,8 +229,11 @@ module.exports = {
             ['Cantidad cero', w(entry, { quantity: 0 }), 400, 'VALIDATION_ERROR'],
             ['Costo negativo', w(entry, { unitCost: -1 }), 400, 'VALIDATION_ERROR'],
             ['Proveedor inexistente', w(entry, { supplier: 'Proveedor X' }), 400, 'SUPPLIER_NOT_FOUND'],
-            ['Ingreso con fecha futura', w(entry, { dateTime: '{{futureDateTime}}' }), 400, 'ENTRY_DATE_IN_FUTURE']
-        ]
+            ['Ingreso con fecha futura', w(entry, { dateTime: '{{futureDateTime}}' }), 400, 'ENTRY_DATE_IN_FUTURE'],
+            ['Mismo producto, misma fecha y hora', w(entry, {}), 409, 'ENTRY_ALREADY_REGISTERED'],
+            ['Código de producto con otro nombre', w(entry, { productName: 'Mouse', dateTime: '{{pastDateTime3}}' }), 409, 'PRODUCT_CODE_CONFLICT']
+        ],
+        again: same(entry, { quantity: 10, dateTime: '{{pastDateTime2}}' })
     },
 
     books: {
@@ -216,13 +247,15 @@ module.exports = {
             ['Sin libros', w(reservation, { reservedBooks: [] }), 400, 'VALIDATION_ERROR'],
             ['Sede inexistente', w(reservation, { branch: 'Sede Marte' }), 400, 'BRANCH_NOT_FOUND'],
             ['Devolución antes de la reserva', w(reservation, { retDate: '{{pastDateTime}}' }), 400, 'RETURN_DATE_BEFORE_RESERVATION'],
-            ['Plazo de préstamo excedido', w(reservation, { resDate: '{{pastDateTime}}', retDate: '{{futureDateTime}}' }), 400, 'LOAN_PERIOD_EXCEEDED']
-        ]
+            ['Plazo de préstamo excedido', w(reservation, { resDate: '{{pastDateTime}}', retDate: '{{futureDateTime}}' }), 400, 'LOAN_PERIOD_EXCEEDED'],
+            ['Libro ya reservado en esas fechas', w(reservation, { reservedBooks: ['Mamita Yunai'] }), 409, 'BOOK_ALREADY_RESERVED']
+        ],
+        again: same(reservation, { reservedBooks: ['Don Quijote'] })
     },
 
     licenses: {
         create: license,
-        expect: { licenseTypes: ['A1', 'B1'], medicalCode: 'MED-9928' },
+        expect: { licenseTypes: ['A1', 'B1'], medicalCode: 'MED-99280' },
         filter: { licenseType: 'b1', minScore: '80' },
         update: update({ licenseTypes: ['A1', 'B1', 'C2'], score: 90 }),
         expectUpdate: { licenseTypes: ['A1', 'B1', 'C2'], score: 90 },
@@ -231,8 +264,10 @@ module.exports = {
             ['Sin tipos de licencia', w(license, { licenseTypes: [] }), 400, 'VALIDATION_ERROR'],
             ['Puntaje de 65', w(license, { score: 65 }), 400, 'SCORE_TOO_LOW'],
             ['Puntaje mayor a 100', w(license, { score: 101 }), 400, 'VALIDATION_ERROR'],
-            ['Dictamen médico con formato inválido', w(license, { medicalCode: '9928' }), 400, 'VALIDATION_ERROR']
-        ]
+            ['Dictamen médico con formato inválido', w(license, { medicalCode: '9928' }), 400, 'VALIDATION_ERROR'],
+            ['Dictamen médico ya usado', w(license, {}), 409, 'MEDICAL_CODE_DUPLICATE']
+        ],
+        again: same(license, { medicalCode: 'MED-9929', dateTime: '{{pastDateTime2}}' })
     },
 
     campaigns: {
@@ -245,8 +280,10 @@ module.exports = {
             ['Canal inexistente', w(campaign, { channel: 'Cine' }), 400, 'CHANNEL_NOT_FOUND'],
             ['Presupuesto sobre el límite del canal', w(campaign, { budget: 6000000 }), 400, 'BUDGET_LIMIT_EXCEEDED'],
             ['Fin antes del inicio', w(campaign, { endDate: '2024-12-31' }), 400, 'INVALID_DATE_RANGE'],
-            ['Gasto negativo', w(campaign, { actualExpense: -1 }), 400, 'VALIDATION_ERROR']
-        ]
+            ['Gasto negativo', w(campaign, { actualExpense: -1 }), 400, 'VALIDATION_ERROR'],
+            ['Misma campaña y canal en fechas traslapadas', w(campaign, {}), 409, 'CAMPAIGN_ALREADY_EXISTS']
+        ],
+        again: same(campaign, { startDate: '2025-04-01', endDate: '2025-06-30' })
     },
 
     prescriptions: {
@@ -259,8 +296,10 @@ module.exports = {
             ['Medicamento inexistente', w(prescription, { medications: ['Aspirina 100mg'] }), 400, 'DRUG_NOT_FOUND'],
             ['Sistólica menor que diastólica', w(prescription, { bloodPressure: '80/120' }), 400, 'INVALID_BLOOD_PRESSURE'],
             ['Presión con formato inválido', w(prescription, { bloodPressure: '120-80' }), 400, 'VALIDATION_ERROR'],
-            ['Oxigenación mayor a 100', w(prescription, { oxygen: 101 }), 400, 'VALIDATION_ERROR']
-        ]
+            ['Oxigenación mayor a 100', w(prescription, { oxygen: 101 }), 400, 'VALIDATION_ERROR'],
+            ['Receta de la persona en la misma fecha y hora', same(prescription, {}), 409, 'PRESCRIPTION_ALREADY_REGISTERED']
+        ],
+        again: same(prescription, { dateTime: '{{pastDateTime2}}' })
     },
 
     notifications: {
@@ -272,6 +311,10 @@ module.exports = {
         invalid: [
             ['Prioridad inexistente', w(notification, { priority: 'Urgente' }), 400, 'PRIORITY_NOT_FOUND'],
             ['Mensaje de menos de 10 caracteres', w(notification, { message: 'corto' }), 400, 'VALIDATION_ERROR']
+        ],
+        again: same(notification, {}),
+        againInvalid: [
+            ['Otra sin leer con el mismo título', same(notification, {}), 409, 'NOTIFICATION_ALREADY_PENDING']
         ]
     },
 
@@ -283,8 +326,10 @@ module.exports = {
         expectUpdate: { extraHours: 0, netSalary: 1071960 },
         invalid: [
             ['Puesto inexistente', w(payment, { position: 'Astronauta' }), 400, 'POSITION_NOT_FOUND'],
-            ['Horas extra negativas', w(payment, { extraHours: -1 }), 400, 'VALIDATION_ERROR']
-        ]
+            ['Horas extra negativas', w(payment, { extraHours: -1 }), 400, 'VALIDATION_ERROR'],
+            ['Empleado ya en la planilla', same(payment, { position: 'Contador' }), 409, 'EMPLOYEE_ALREADY_IN_PAYROLL']
+        ],
+        again: null
     },
 
     'insurance-payments': {
@@ -299,7 +344,8 @@ module.exports = {
             ['Prima bajo la base', w(insurance, { premium: 5000 }), 400, 'PREMIUM_BELOW_BASE'],
             ['Cobertura bajo la base', w(insurance, { premium: 20000, coverage: 500000 }), 400, 'COVERAGE_BELOW_BASE'],
             ['Número de póliza duplicado', w(insurance, {}), 409, 'POLICY_NUMBER_DUPLICATE']
-        ]
+        ],
+        again: same(insurance, { policyNumber: 'POL-POSTMAN-2' })
     },
 
     'pharmacy-stock': {
@@ -312,8 +358,10 @@ module.exports = {
             ['Tipo de medicamento inexistente', w(sale, { medicationTypes: ['Inyección'] }), 400, 'MEDICATION_TYPE_NOT_FOUND'],
             ['Sin tipos de medicamento', w(sale, { medicationTypes: [] }), 400, 'VALIDATION_ERROR'],
             ['Despacho con fecha futura', w(sale, { dateTime: '{{futureDateTime}}' }), 400, 'SALE_DATE_IN_FUTURE'],
-            ['Monto cero', w(sale, { totalAmount: 0 }), 400, 'VALIDATION_ERROR']
-        ]
+            ['Monto cero', w(sale, { totalAmount: 0 }), 400, 'VALIDATION_ERROR'],
+            ['Venta a la persona en la misma fecha y hora', same(sale, {}), 409, 'SALE_ALREADY_REGISTERED']
+        ],
+        again: same(sale, { dateTime: '{{pastDateTime2}}' })
     },
 
     products: {
@@ -328,7 +376,8 @@ module.exports = {
             ['Entrega antes de la emisión', w(order, { deliveryDate: '2025-01-09 08:00' }), 400, 'DELIVERY_BEFORE_START'],
             ['Número de orden con formato inválido', w(order, { orderNum: '5011' }), 400, 'VALIDATION_ERROR'],
             ['Número de orden duplicado', w(order, {}), 409, 'ORDER_NUMBER_DUPLICATE']
-        ]
+        ],
+        again: same(order, { orderNum: 'ORD-9002' })
     },
 
     recruitment: {
@@ -342,8 +391,10 @@ module.exports = {
             ['Grado académico inexistente', w(application, { academicDegree: 'Kínder' }), 400, 'ACADEMIC_DEGREE_NOT_FOUND'],
             ['Grado inferior al exigido', w(application, { academicDegree: 'Diplomado' }), 400, 'DEGREE_BELOW_REQUIRED'],
             ['Estado inválido', w(application, { status: 'Pendiente' }), 400, 'VALIDATION_ERROR'],
-            ['Experiencia negativa', w(application, { expYears: -1 }), 400, 'VALIDATION_ERROR']
-        ]
+            ['Experiencia negativa', w(application, { expYears: -1 }), 400, 'VALIDATION_ERROR'],
+            ['Postularse dos veces al mismo puesto', same(application, {}), 409, 'ALREADY_APPLIED']
+        ],
+        again: same(application, { position: 'Desarrollador Android' })
     },
 
     recycling: {
@@ -355,7 +406,8 @@ module.exports = {
         invalid: [
             ['Material inexistente', w(delivery, { materialType: 'Madera' }), 400, 'MATERIAL_NOT_FOUND'],
             ['Peso cero', w(delivery, { weightKg: 0 }), 400, 'VALIDATION_ERROR']
-        ]
+        ],
+        again: same(delivery, { weightKg: 5 })
     },
 
     rentals: {
@@ -373,7 +425,8 @@ module.exports = {
             ['Fin antes del inicio', w(rental, { endDate: '2029-12-31' }), 400, 'INVALID_DATE_RANGE'],
             ['Depósito bajo el 50%', w(rental, { deposit: 100000 }), 400, 'DEPOSIT_BELOW_MINIMUM'],
             ['Fechas traslapadas', w(rental, { startDate: '2030-03-01', endDate: '2030-12-01' }), 409, 'PROPERTY_ALREADY_RENTED']
-        ]
+        ],
+        again: same(rental, { province: 'San José', canton: 'San José Central', district: 'Merced', propertyCode: 'DEP-202' })
     },
 
     shipments: {
@@ -390,7 +443,8 @@ module.exports = {
             ['Peso sobre la carga máxima', w(shipment, { weight: 30000 }), 400, 'WEIGHT_LIMIT_EXCEEDED'],
             ['Número de contenedor con formato inválido', w(shipment, { containerNum: 'X1' }), 400, 'VALIDATION_ERROR'],
             ['Número de contenedor duplicado', w(shipment, {}), 409, 'CONTAINER_NUMBER_DUPLICATE']
-        ]
+        ],
+        again: same(shipment, { containerNum: 'CONT-990002' })
     },
 
     'sinpe-transactions': {
@@ -403,8 +457,10 @@ module.exports = {
             ['Mismo teléfono de origen y destino', w(sinpe, { recipientPhone: '88990011' }), 400, 'SAME_PHONE'],
             ['Transferencia con fecha futura', w(sinpe, { dateTime: '{{futureDateTime}}' }), 400, 'TRANSFER_DATE_IN_FUTURE'],
             ['Supera el límite diario (20000 + 90000)', w(sinpe, { amount: 90000 }), 400, 'DAILY_LIMIT_EXCEEDED'],
-            ['Teléfono sin 8 dígitos', w(sinpe, { recipientPhone: '123' }), 400, 'VALIDATION_ERROR']
-        ]
+            ['Teléfono sin 8 dígitos', w(sinpe, { recipientPhone: '123' }), 400, 'VALIDATION_ERROR'],
+            ['Misma transferencia, misma fecha y hora', same(sinpe, { amount: 1000 }), 409, 'TRANSFER_ALREADY_REGISTERED']
+        ],
+        again: same(sinpe, { amount: 5000, dateTime: '{{pastDateTime2}}' })
     },
 
     trainings: {
@@ -416,6 +472,10 @@ module.exports = {
         invalid: [
             ['Curso inexistente', w(training, { courseName: 'Cocina' }), 400, 'COURSE_NOT_FOUND'],
             ['Nota mayor a 100', w(training, { grade: 101 }), 400, 'VALIDATION_ERROR']
+        ],
+        again: same(training, { grade: 90 }),
+        againInvalid: [
+            ['Registrar de nuevo un curso ya aprobado', same(training, { grade: 95 }), 409, 'COURSE_ALREADY_APPROVED']
         ]
     },
 
@@ -430,13 +490,15 @@ module.exports = {
             ['Más dosis que el esquema', w(vaccination, { appliedDoses: 4 }), 400, 'DOSES_EXCEEDED'],
             ['Esquema incompleto sin próximo refuerzo', w(vaccination, { nextDoseDate: null }), 400, 'NEXT_DOSE_DATE_REQUIRED'],
             ['Próximo refuerzo en el pasado', w(vaccination, { nextDoseDate: '{{pastDate}}' }), 400, 'NEXT_DOSE_DATE_NOT_FUTURE'],
-            ['Cero dosis aplicadas', w(vaccination, { appliedDoses: 0 }), 400, 'VALIDATION_ERROR']
-        ]
+            ['Cero dosis aplicadas', w(vaccination, { appliedDoses: 0 }), 400, 'VALIDATION_ERROR'],
+            ['Misma vacuna del paciente', same(vaccination, {}), 409, 'VACCINE_ALREADY_REGISTERED']
+        ],
+        again: same(vaccination, { vaccineName: 'covid-19' })
     },
 
     vehicles: {
         create: vehicle,
-        expect: { vehicleId: 'VEH-2024-A', brand: 'BYD', vehicleType: 'SUV Eléctrico' },
+        expect: { vehicleId: 'VEH-2099-Z', brand: 'BYD', vehicleType: 'SUV Eléctrico' },
         filter: { brand: 'BYD', vehicleType: 'SUV Eléctrico' },
         update: update({ finalBattery: 80 }),
         expectUpdate: { finalBattery: 80 },
@@ -445,8 +507,11 @@ module.exports = {
             ['Marca inexistente', w(vehicle, { brand: 'Ferrari' }), 400, 'BRAND_NOT_FOUND'],
             ['Tipo de vehículo inexistente', w(vehicle, { vehicleType: 'Moto' }), 400, 'VEHICLE_TYPE_NOT_FOUND'],
             ['Carga con fecha futura', w(vehicle, { chargeDate: '{{futureDateTime}}' }), 400, 'CHARGE_DATE_IN_FUTURE'],
-            ['Batería mayor a 100', w(vehicle, { finalBattery: 120 }), 400, 'VALIDATION_ERROR']
-        ]
+            ['Batería mayor a 100', w(vehicle, { finalBattery: 120 }), 400, 'VALIDATION_ERROR'],
+            ['Misma carga, misma fecha y hora', same(vehicle, {}), 409, 'CHARGE_ALREADY_REGISTERED'],
+            ['Vehículo de otra persona', w(vehicle, { chargeDate: '{{pastDateTime3}}' }), 409, 'VEHICLE_OWNER_MISMATCH']
+        ],
+        again: same(vehicle, { initialBattery: 40, chargeDate: '{{pastDateTime2}}' })
     },
 
     'water-readings': {
@@ -463,7 +528,9 @@ module.exports = {
             ['Sector de otra provincia', w(reading, { sector: 'Sector Centro - Heredia', meterNumber: 'MED-1' }), 400, 'SECTOR_PROVINCE_MISMATCH'],
             ['Lectura actual menor que la anterior', w(reading, { currentReading: 1000, meterNumber: 'MED-1' }), 400, 'READING_LOWER_THAN_PREVIOUS'],
             ['Lectura con decimales', w(reading, { currentReading: 1285.5, meterNumber: 'MED-1' }), 400, 'VALIDATION_ERROR'],
-            ['Número de medidor duplicado', w(reading, {}), 409, 'METER_NUMBER_DUPLICATE']
-        ]
+            ['Medidor de otra persona', w(reading, {}), 409, 'METER_OWNER_MISMATCH'],
+            ['Misma lectura del medidor', same(reading, { previousReading: 1250, currentReading: 1300 }), 409, 'READING_ALREADY_REGISTERED']
+        ],
+        again: same(reading, { previousReading: 1300, currentReading: 1340 })
     }
 };

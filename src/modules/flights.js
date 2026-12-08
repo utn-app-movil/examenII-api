@@ -55,11 +55,17 @@ module.exports = {
 
     sort: [['dateTime', 'asc']],
 
+    unique: [
+        { fields: ['id', 'flightNumber', 'dateTime:day'], code: 'PASSENGER_ALREADY_BOOKED', message: 'La persona ya tiene una reserva en ese vuelo.' }
+    ],
+
     businessRules: [
         ['origin y destination deben existir en tbl_aeropuertos.', 'AIRPORT_NOT_FOUND'],
         ['origin != destination.', 'SAME_ORIGIN_DESTINATION'],
         ['airline debe existir en tbl_aerolineas.', 'AIRLINE_NOT_FOUND'],
-        ['dateTime debe ser posterior a la actual (se valida al crear o al cambiarla).', 'FLIGHT_DATE_NOT_FUTURE']
+        ['dateTime debe ser posterior a la actual (se valida al crear o al cambiarla).', 'FLIGHT_DATE_NOT_FUTURE'],
+        ['Un mismo número de vuelo en el mismo día debe tener el mismo origen, destino y aerolínea.', 'FLIGHT_NUMBER_CONFLICT', 409],
+        ['Una persona (id) puede reservar varios vuelos, pero no dos veces el mismo vuelo (número y día).', 'PASSENGER_ALREADY_BOOKED', 409]
     ],
 
     rules(e, ctx) {
@@ -80,6 +86,13 @@ module.exports = {
 
         if (ctx.changed('dateTime') && e.dateTime <= ctx.now) {
             ctx.fail('FLIGHT_DATE_NOT_FUTURE', 'La fecha del vuelo debe ser posterior a la actual.');
+        }
+
+        const sameFlight = ctx.others.find(other => other.flightNumber === e.flightNumber
+            && other.dateTime.slice(0, 10) === e.dateTime.slice(0, 10));
+        if (sameFlight && (sameFlight.origin !== e.origin || sameFlight.destination !== e.destination || sameFlight.airline !== e.airline)) {
+            ctx.fail('FLIGHT_NUMBER_CONFLICT',
+                `El vuelo ${e.flightNumber} de ese día es ${sameFlight.origin} - ${sameFlight.destination} (${sameFlight.airline}).`, 409);
         }
     },
 

@@ -55,12 +55,18 @@ module.exports = {
 
     sort: [['chargeDate', 'desc']],
 
+    unique: [
+        { fields: ['vehicleId', 'chargeDate'], code: 'CHARGE_ALREADY_REGISTERED', message: 'El vehículo ya tiene una carga registrada en esa fecha y hora.' }
+    ],
+
     businessRules: [
         ['initialBattery y finalBattery entre 0 y 100.', 'VALIDATION_ERROR'],
         ['finalBattery debe ser mayor que initialBattery.', 'INVALID_BATTERY_LEVELS'],
         ['brand debe existir en tbl_marcas.', 'BRAND_NOT_FOUND'],
         ['vehicleType debe existir en tbl_tipos_vehiculo.', 'VEHICLE_TYPE_NOT_FOUND'],
-        ['chargeDate no puede ser posterior a la actual (se valida al crear o al cambiarla).', 'CHARGE_DATE_IN_FUTURE']
+        ['chargeDate no puede ser posterior a la actual (se valida al crear o al cambiarla).', 'CHARGE_DATE_IN_FUTURE'],
+        ['Un vehículo (vehicleId) pertenece a una sola persona (id).', 'VEHICLE_OWNER_MISMATCH', 409],
+        ['Un vehículo puede tener varias cargas, pero no dos en la misma fecha y hora.', 'CHARGE_ALREADY_REGISTERED', 409]
     ],
 
     rules(e, ctx) {
@@ -76,6 +82,11 @@ module.exports = {
 
         if (ctx.changed('chargeDate') && e.chargeDate > ctx.now) {
             ctx.fail('CHARGE_DATE_IN_FUTURE', 'La fecha de carga no puede ser posterior a la actual.');
+        }
+
+        const owner = ctx.others.find(other => other.vehicleId === e.vehicleId && other.id !== e.id);
+        if (owner) {
+            ctx.fail('VEHICLE_OWNER_MISMATCH', `El vehículo ${e.vehicleId} está registrado a otra persona (${owner.id}).`, 409);
         }
     },
 

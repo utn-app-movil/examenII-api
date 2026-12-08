@@ -64,6 +64,7 @@ describe('scripts/seed.js', () => {
     const path = require('path');
     const { execFileSync } = require('child_process');
     const modules = require('../../../src/modules');
+    const { recordPrefix } = require('../../../src/services/crudService');
 
     const SEED = path.join(__dirname, '../../../scripts/seed.js');
     const run = (dir, ...args) => execFileSync(process.execPath, [SEED, ...args], { env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8' });
@@ -77,33 +78,38 @@ describe('scripts/seed.js', () => {
         run(dir);
         for (const def of modules) {
             const [record] = read(dir, `${def.key}.json`);
-            expect(record).toMatchObject({ ...def.example, createdBy: 'SYSTEM', updatedBy: null, updatedAt: null });
+            expect(Object.keys(record)[0]).toBe('recordId');
+            expect(record).toMatchObject({ recordId: `${recordPrefix(def)}-0001`, ...def.example, createdBy: 'SYSTEM', updatedBy: null, updatedAt: null });
             expect(record.createdAt).toMatch(TIMESTAMP);
         }
     });
 
-    test('adds the audit fields to records stored before they existed, without touching the rest', () => {
+    test('adds the recordId and the audit fields to records stored before they existed, without touching the rest', () => {
         run(dir);
         const vehicle = modules.find(def => def.key === 'vehicles').example;
         fs.writeFileSync(path.join(dir, 'vehicles.json'), JSON.stringify([
             vehicle,
-            { ...vehicle, id: '765550667', createdBy: 'USR-002', createdAt: '2025-01-01 10:00:00', updatedBy: null, updatedAt: null }
+            { ...vehicle, id: '765550667', createdBy: 'USR-002', createdAt: '2025-01-01 10:00:00', updatedBy: null, updatedAt: null },
+            { recordId: 'VEH-0007', ...vehicle, id: '765550668', createdBy: 'USR-001', createdAt: '2025-01-02 10:00:00', updatedBy: null, updatedAt: null }
         ]));
         const before = read(dir, 'books.json');
 
-        expect(run(dir)).toMatch(/1 registro\(s\) completados/);
+        expect(run(dir)).toMatch(/2 registro\(s\) completados/);
 
+        // the recordId continues after the highest one stored
         expect(read(dir, 'vehicles.json')).toEqual([
-            { ...vehicle, createdBy: 'SYSTEM', createdAt: null, updatedBy: null, updatedAt: null },
-            { ...vehicle, id: '765550667', createdBy: 'USR-002', createdAt: '2025-01-01 10:00:00', updatedBy: null, updatedAt: null }
+            { recordId: 'VEH-0008', ...vehicle, createdBy: 'SYSTEM', createdAt: null, updatedBy: null, updatedAt: null },
+            { recordId: 'VEH-0009', ...vehicle, id: '765550667', createdBy: 'USR-002', createdAt: '2025-01-01 10:00:00', updatedBy: null, updatedAt: null },
+            { recordId: 'VEH-0007', ...vehicle, id: '765550668', createdBy: 'USR-001', createdAt: '2025-01-02 10:00:00', updatedBy: null, updatedAt: null }
         ]);
+        expect(run(dir)).toMatch(/0 registro\(s\) completados/);
         expect(read(dir, 'books.json')).toEqual(before);
     });
 
-    test('--force rewrites every file and removes the old sequences.json (ids are cédulas)', () => {
+    test('--force rewrites every file and removes the old sequences.json', () => {
         fs.writeFileSync(path.join(dir, 'sequences.json'), JSON.stringify({ vehicles: 3 }));
         run(dir, '--force');
         expect(fs.existsSync(path.join(dir, 'sequences.json'))).toBe(false);
-        expect(read(dir, 'vehicles.json').map(r => r.id)).toEqual(['765550666']);
+        expect(read(dir, 'vehicles.json').map(r => [r.recordId, r.id])).toEqual([['VEH-0001', '765550666']]);
     });
 });

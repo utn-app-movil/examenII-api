@@ -61,14 +61,16 @@ module.exports = {
     sort: [['dateTime', 'asc']],
 
     unique: [
-        { fields: ['venue', 'dateTime', 'seatNum'], code: 'SEAT_ALREADY_TAKEN', message: 'El asiento ya está asignado en esa sede y fecha.' }
+        { fields: ['venue', 'dateTime', 'seatNum'], code: 'SEAT_ALREADY_TAKEN', message: 'El asiento ya está asignado en esa sede y fecha.' },
+        { fields: ['id', 'venue', 'dateTime'], code: 'ALREADY_REGISTERED_FOR_EVENT', message: 'La persona ya está inscrita en ese evento (misma sede y fecha).' }
     ],
 
     businessRules: [
         ['venue debe existir en tbl_sedes_eventos.', 'VENUE_NOT_FOUND'],
         ['eventType debe existir en tbl_tipos_evento.', 'EVENT_TYPE_NOT_FOUND'],
         ['dateTime debe ser posterior a la actual (se valida al crear o al cambiarla).', 'EVENT_DATE_NOT_FUTURE'],
-        ['Un asiento no se puede asignar dos veces en la misma sede y fecha.', 'SEAT_ALREADY_TAKEN', 409]
+        ['Un asiento no se puede asignar dos veces en la misma sede y fecha.', 'SEAT_ALREADY_TAKEN', 409],
+        ['Una persona (id) puede inscribirse en varios eventos, pero una sola vez en el mismo evento (sede y fecha).', 'ALREADY_REGISTERED_FOR_EVENT', 409]
     ],
 
     rules(e, ctx) {

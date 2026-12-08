@@ -1,4 +1,4 @@
-const { text, personFields, personFilters } = require('./helpers');
+const { text, personFields, personFilters, rangesOverlap } = require('./helpers');
 const { sameText } = require('../utils/textUtils');
 
 module.exports = {
@@ -58,7 +58,8 @@ module.exports = {
         ['Cada libro debe existir en tbl_libros.', 'BOOK_NOT_FOUND'],
         ['branch debe existir en tbl_sedes_biblioteca.', 'BRANCH_NOT_FOUND'],
         ['retDate debe ser posterior a resDate.', 'RETURN_DATE_BEFORE_RESERVATION'],
-        ['retDate no puede superar resDate + maxLoanDays de la sede.', 'LOAN_PERIOD_EXCEEDED']
+        ['retDate no puede superar resDate + maxLoanDays de la sede.', 'LOAN_PERIOD_EXCEEDED'],
+        ['Un libro no se puede reservar en la misma sede si ya está reservado en fechas que se traslapan.', 'BOOK_ALREADY_RESERVED', 409]
     ],
 
     rules(e, ctx) {
@@ -77,6 +78,13 @@ module.exports = {
         const days = (Date.parse(e.retDate.replace(' ', 'T')) - Date.parse(e.resDate.replace(' ', 'T'))) / 86400000;
         if (days > branch.maxLoanDays) {
             ctx.fail('LOAN_PERIOD_EXCEEDED', `El plazo máximo de préstamo en ${branch.name} es de ${branch.maxLoanDays} días.`);
+        }
+
+        for (const other of ctx.others.filter(r => r.branch === e.branch && rangesOverlap(e.resDate, e.retDate, r.resDate, r.retDate))) {
+            const taken = e.reservedBooks.find(title => other.reservedBooks.includes(title));
+            if (taken) {
+                ctx.fail('BOOK_ALREADY_RESERVED', `'${taken}' ya está reservado en ${e.branch} del ${other.resDate} al ${other.retDate}.`, 409);
+            }
         }
     },
 

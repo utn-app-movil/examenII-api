@@ -259,13 +259,19 @@ describe('error responses (HTTP status other than 200 / 201)', () => {
         }
     });
 
-    test('POST documents 409 RECORD_ALREADY_EXISTS; POST and PUT document 400 CREATED_BY_MISMATCH; id and createdBy in the bodies', () => {
+    test('recordId: in every entity (first, read-only) and as the path parameter; POST and PUT document 400 CREATED_BY_MISMATCH; id and createdBy in the bodies', () => {
+        const { recordPrefix } = require('../../src/services/crudService');
         for (const def of modules) {
             const post = spec.paths[`/api/${def.path}`].post;
-            const put = spec.paths[`/api/${def.path}/{id}`].put;
+            const put = spec.paths[`/api/${def.path}/{recordId}`].put;
             const codes = (op, status) => Object.values(op.responses[status].content['application/json'].examples).map(e => e.value.responseCode);
 
-            expect({ module: def.key, conflict: codes(post, 409).includes('RECORD_ALREADY_EXISTS') }).toEqual({ module: def.key, conflict: true });
+            const entity = spec.components.schemas[def.schemaName];
+            expect(Object.keys(entity.properties)[0]).toBe('recordId');
+            expect(entity.properties.recordId).toMatchObject({ readOnly: true, example: `${recordPrefix(def)}-0001` });
+            expect(put.parameters.map(p => p.name)).toEqual(['recordId']);
+            expect(spec.components.schemas[`${def.schemaName}Input`].properties.recordId).toBeUndefined();
+            expect(codes(post, 409 in post.responses ? 409 : 400)).not.toContain('RECORD_ALREADY_EXISTS');
             expect({ module: def.key, post: codes(post, 400).includes('CREATED_BY_MISMATCH'), put: codes(put, 400).includes('CREATED_BY_MISMATCH') })
                 .toEqual({ module: def.key, post: true, put: true });
 
@@ -329,16 +335,23 @@ describe('API responses match the documented schemas', () => {
 
         await check('get', `${base}/catalog`, `${base}/catalog`, undefined, 200);
         const created = await check('post', base, base, resolve(s.create), 201);
-        const id = created.body.data.id;
+        const id = created.body.data.recordId;
         await check('get', base, base, undefined, 200);
-        await check('get', `${base}/{id}`, `${base}/${id}`, undefined, 200);
-        await check('put', `${base}/{id}`, `${base}/${id}`, resolve(s.update), 200);
+        await check('get', `${base}/{recordId}`, `${base}/${id}`, undefined, 200);
+        await check('put', `${base}/{recordId}`, `${base}/${id}`, resolve(s.update), 200);
         await check('post', base, base, {}, 400);
         for (const [, body, status] of s.invalid) {
             await check('post', base, base, resolve(body), status);
         }
-        await check('delete', `${base}/{id}`, `${base}/${id}`, undefined, 200);
-        await check('get', `${base}/{id}`, `${base}/${id}`, undefined, 404);
+        if (s.again) {
+            const again = await check('post', base, base, resolve(s.again), 201);
+            for (const [, body, status] of s.againInvalid || []) {
+                await check('post', base, base, resolve(body), status);
+            }
+            await check('delete', `${base}/{recordId}`, `${base}/${again.body.data.recordId}`, undefined, 200);
+        }
+        await check('delete', `${base}/{recordId}`, `${base}/${id}`, undefined, 200);
+        await check('get', `${base}/{recordId}`, `${base}/${id}`, undefined, 404);
     });
 
     test('invalid filter documented as 400', async () => {

@@ -8,6 +8,7 @@ const territory = require('../data/territory');
 const currencyService = require('../services/currencyService');
 const { resolveCatalog } = require('../services/catalogService');
 const CrudService = require('../services/crudService');
+const { recordPrefix } = CrudService;
 const { validateOrThrow } = require('../services/validation/fieldValidator');
 const authService = require('../services/authService');
 const territoryService = require('../services/territoryService');
@@ -18,8 +19,10 @@ const { filtersOf, CREATED_BY_FIELD, requestUser } = require('../services/audit'
 /** Audit values used in the response examples. */
 const CREATED_AUDIT = { createdBy: 'USR-001', createdAt: '2025-03-01 09:15:00', updatedBy: null, updatedAt: null };
 const UPDATED_AUDIT = { ...CREATED_AUDIT, updatedBy: 'USR-002', updatedAt: '2025-03-05 16:40:12' };
-const created = def => ({ ...def.example, ...CREATED_AUDIT });
-const updated = def => ({ ...def.example, ...UPDATED_AUDIT });
+/** recordId of the first record of a module, e.g. EXCH-0001. */
+const exampleRecordId = def => `${recordPrefix(def)}-0001`;
+const created = def => ({ recordId: exampleRecordId(def), ...def.example, ...CREATED_AUDIT });
+const updated = def => ({ recordId: exampleRecordId(def), ...def.example, ...UPDATED_AUDIT });
 
 /** createdAt / updatedAt format: YYYY-MM-DD HH:mm:ss. */
 const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.source;
@@ -50,7 +53,6 @@ const COMMON_CODES = [
     'RECORD_UPDATED',
     'RECORD_DELETED',
     'RECORD_NOT_FOUND',
-    'RECORD_ALREADY_EXISTS',
     'VALIDATION_ERROR',
     'CREATED_BY_MISMATCH',
     'INVALID_FILTER',
@@ -146,7 +148,12 @@ function fieldSchema(def) {
 }
 
 function entitySchema(def) {
-    const properties = {};
+    const properties = {
+        recordId: {
+            type: 'string', readOnly: true, pattern: `^${recordPrefix(def)}-\\d{4,}$`, example: exampleRecordId(def),
+            description: `Identificador del registro, generado por la API (${recordPrefix(def)}-0001, ${recordPrefix(def)}-0002, ...). Clave primaria en Room y valor de {recordId} en GET / PUT / DELETE.`
+        }
+    };
 
     for (const [name, field] of Object.entries(def.fields)) {
         properties[name] = fieldSchema(field);
@@ -157,7 +164,7 @@ function entitySchema(def) {
 
     return {
         type: 'object',
-        description: `${def.title} (${def.activity}). id es la cédula de la persona. Todas las propiedades se devuelven siempre (null si no aplica). createdBy / createdAt / updatedBy / updatedAt son de auditoría.`,
+        description: `${def.title} (${def.activity}). recordId identifica el registro; id es la cédula de la persona (puede repetirse: una persona tiene varios registros). Todas las propiedades se devuelven siempre (null si no aplica). createdBy / createdAt / updatedBy / updatedAt son de auditoría.`,
         required: Object.keys(properties),
         properties,
         example: created(def)
@@ -177,7 +184,6 @@ function inputSchema(def, partial) {
     const properties = Object.fromEntries(writable(def).map(([name, field]) => {
         const schema = fieldSchema(field);
         if (!field.required) schema.nullable = true;
-        if (partial && name === 'id') schema.description = 'Se ignora: el id es el de la URL (la cédula no cambia).';
         return [name, schema];
     }));
     properties.createdBy = { ...fieldSchema(CREATED_BY_FIELD), example: 'USR-001' };
@@ -185,8 +191,8 @@ function inputSchema(def, partial) {
     const schema = {
         type: 'object',
         description: partial
-            ? 'Cuerpo de PUT: completo o parcial; los campos omitidos conservan su valor. createdBy (usuario logueado) es obligatorio y queda como updatedBy. id y campos calculados se ignoran.'
-            : 'Cuerpo de POST: id es la cédula de la persona (txtId); createdBy es el usuario logueado (obligatorio). Los campos calculados se ignoran si se envían.',
+            ? 'Cuerpo de PUT: completo o parcial; los campos omitidos conservan su valor. createdBy (usuario logueado) es obligatorio y queda como updatedBy. El registro es el del recordId de la URL; recordId y campos calculados se ignoran si se envían.'
+            : 'Cuerpo de POST: id es la cédula de la persona (txtId; puede tener varios registros); createdBy es el usuario logueado (obligatorio). recordId lo genera la API; recordId y campos calculados se ignoran si se envían.',
         properties
     };
 
@@ -265,9 +271,9 @@ function moduleOperations(def) {
     const rules = rulesMarkdown(def);
 
     const idParam = {
-        name: 'id', in: 'path', required: true,
-        description: `Cédula de la persona (id del registro), p. ej. ${def.example.id}.`,
-        schema: { type: 'string' }
+        name: 'recordId', in: 'path', required: true,
+        description: `Identificador del registro generado por la API (no es la cédula), p. ej. ${exampleRecordId(def)}. No distingue mayúsculas.`,
+        schema: { type: 'string', example: exampleRecordId(def) }
     };
 
     const common = { 401: responseRef('Unauthorized'), 500: responseRef('ServerError') };
@@ -289,12 +295,11 @@ function moduleOperations(def) {
         ]
     );
     const conflictItems = [
-        ...(def.unique || []).map(u => [`Valor duplicado: ${u.fields.join(' + ')}`, { data: null, responseCode: u.code, message: u.message }]),
+        ...(def.unique || []).map(u => [`Repetido: ${u.fields.map(f => f.replace(':day', ' (día)')).join(' + ')}`, { data: null, responseCode: u.code, message: u.message }]),
         ...rulesOf(409).map(([rule, code]) => [rule, ruleBody(code, rule)])
     ];
-    const alreadyExists = ['La cédula (id) ya está registrada', thrown(() => { throw service.alreadyExists(def.example.id); })];
-    const notFound = errorContent('No existe un registro con ese id (`RECORD_NOT_FOUND`).', [
-        ['Id inexistente', thrown(() => { throw service.notFound('999999999'); })]
+    const notFound = errorContent('No existe un registro con ese recordId (`RECORD_NOT_FOUND`).', [
+        ['recordId inexistente', thrown(() => { throw service.notFound(`${recordPrefix(def)}-9999`); })]
     ]);
     const idBadRequest = errorContent('La URL contiene caracteres mal codificados (`INVALID_URL`).', [INVALID_URL_ITEM]);
     const bodyErrors = { 413: responseRef('PayloadTooLarge'), 415: responseRef('UnsupportedMediaType') };
@@ -349,20 +354,20 @@ function moduleOperations(def) {
             post: {
                 tags: [tag],
                 summary: `Crear ${def.label.singular}`,
-                description: `\`id\` es la cédula de la persona (txtId): si ya está registrada responde 409 \`RECORD_ALREADY_EXISTS\`. \`createdBy\` es el usuario logueado (obligatorio; debe ser el del token): se guarda en \`createdBy\` junto con \`createdAt\`; \`updatedBy\` y \`updatedAt\` quedan en null.\n\n${rules}`,
+                description: `La API genera \`recordId\` (${recordPrefix(def)}-0001, ...): guardarlo en Room como clave del registro. \`id\` es la cédula de la persona (txtId): una persona puede tener varios registros; lo que no se puede repetir lo indican las reglas (409). \`createdBy\` es el usuario logueado (obligatorio; debe ser el del token): se guarda en \`createdBy\` junto con \`createdAt\`; \`updatedBy\` y \`updatedAt\` quedan en null.\n\n${rules}`,
                 operationId: `${id}Create`,
                 requestBody: { required: true, ...json(`${N}Input`, inputExample(def)) },
                 responses: {
                     201: { description: 'Creado', ...json(`${N}Response`, { data: created(def), responseCode: 'RECORD_CREATED', message: messages.RECORD_CREATED }) },
-                    ...writeErrors([alreadyExists, ...conflictItems])
+                    ...writeErrors(conflictItems)
                 }
             }
         },
-        [`/api/${def.path}/{id}`]: {
+        [`/api/${def.path}/{recordId}`]: {
             get: {
                 tags: [tag],
                 summary: `Obtener ${def.label.singular}`,
-                description: 'Devuelve un registro por id.',
+                description: 'Devuelve un registro por su recordId. Para los registros de una persona use `GET /api/' + def.path + '?id={cédula}`.',
                 operationId: `${id}GetById`,
                 parameters: [idParam],
                 responses: {
@@ -375,7 +380,7 @@ function moduleOperations(def) {
             put: {
                 tags: [tag],
                 summary: `Actualizar ${def.label.singular}`,
-                description: `Cuerpo completo o parcial. Se aplican las mismas reglas que al crear (las de fecha solo si la fecha cambia). \`createdBy\` es el usuario logueado (obligatorio; debe ser el del token) y se guarda en \`updatedBy\` junto con \`updatedAt\`; el \`createdBy\` y \`createdAt\` del registro no cambian. La cédula (\`id\`) no se puede cambiar.\n\n${rules}`,
+                description: `Cuerpo completo o parcial. Se aplican las mismas reglas que al crear (las de fecha solo si la fecha cambia). \`createdBy\` es el usuario logueado (obligatorio; debe ser el del token) y se guarda en \`updatedBy\` junto con \`updatedAt\`; el \`createdBy\` y \`createdAt\` del registro no cambian. El \`recordId\` no cambia; la cédula (\`id\`) se puede corregir.\n\n${rules}`,
                 operationId: `${id}Update`,
                 parameters: [idParam],
                 requestBody: { required: true, ...json(`${N}Patch`, inputExample(def)) },
@@ -692,7 +697,8 @@ function buildSpec() {
                 '',
                 '## Convenciones',
                 '- Fechas `YYYY-MM-DD`; fecha-hora `YYYY-MM-DD HH:mm` (zona horaria del servidor, variable `TZ`).',
-                '- El `id` de cada registro es la cédula de la persona (`txtId`, 9 a 12 dígitos): la app lo envía en el POST (409 `RECORD_ALREADY_EXISTS` si ya existe) y lo usa en `GET` / `PUT` / `DELETE /api/{modulo}/{id}`.',
+                '- Cada registro tiene un `recordId` generado por la API (`EXCH-0001`, `APP-0002`, ...): es la clave del registro en Room y se usa en `GET` / `PUT` / `DELETE /api/{modulo}/{recordId}`.',
+                '- `id` es la cédula de la persona (`txtId`, 9 a 12 dígitos) y **puede repetirse**: una persona puede tener varios registros en un módulo (p. ej. varios cambios de divisas). `GET /api/{modulo}?id={cédula}` lista los registros de una persona. Lo que no se puede repetir lo define cada módulo (409 con su código; ver las reglas de cada POST).',
                 '- Los campos calculados (readOnly) los calcula el servidor; si se envían se ignoran.',
                 '- Auditoría (sección 1.5): todo `POST` y `PUT` debe incluir `createdBy` con el id del usuario logueado (`user_session.userId`, p. ej. `USR-001`); falta → 400 `VALIDATION_ERROR`, distinto del usuario del token → 400 `CREATED_BY_MISMATCH`. El registro guarda `createdBy` / `createdAt` (POST) y `updatedBy` / `updatedAt` (último PUT; null si nunca se actualizó); `SYSTEM` en los datos iniciales. Fecha y hora `YYYY-MM-DD HH:mm:ss`, asignada por el servidor. Toda lista acepta los filtros `createdBy` y `updatedBy`.',
                 '- Los valores de catálogo se comparan sin distinguir mayúsculas ni tildes y se guardan con la ortografía oficial.',

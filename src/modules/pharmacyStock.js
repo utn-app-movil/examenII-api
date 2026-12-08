@@ -37,10 +37,15 @@ module.exports = {
 
     sort: [['dateTime', 'desc']],
 
+    unique: [
+        { fields: ['id', 'dateTime'], code: 'SALE_ALREADY_REGISTERED', message: 'Ya se registró una venta a esa persona en esa fecha y hora.' }
+    ],
+
     businessRules: [
         ['Debe seleccionar al menos un tipo de medicamento.', 'VALIDATION_ERROR'],
         ['Cada tipo debe existir en tbl_catalogos_medicamentos.', 'MEDICATION_TYPE_NOT_FOUND'],
-        ['dateTime no puede ser posterior a la actual (se valida al crear o al cambiarla).', 'SALE_DATE_IN_FUTURE']
+        ['dateTime no puede ser posterior a la actual (se valida al crear o al cambiarla).', 'SALE_DATE_IN_FUTURE'],
+        ['Una persona (id) puede tener varias ventas, pero no dos en la misma fecha y hora.', 'SALE_ALREADY_REGISTERED', 409]
     ],
 
     rules(e, ctx) {

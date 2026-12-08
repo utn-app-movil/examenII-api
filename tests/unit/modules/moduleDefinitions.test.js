@@ -166,7 +166,7 @@ describe.each(modules.map(def => [def.path, def]))('%s', (_, def) => {
     test('has test samples covering every documented business-rule code', () => {
         const sample = samples[def.key];
         expect(sample).toBeDefined();
-        const covered = new Set(sample.invalid.map(i => i[3]));
+        const covered = new Set([...sample.invalid, ...(sample.againInvalid || [])].map(i => i[3]));
         const ruleCodes = moduleCodes(def).filter(code => !['PROVINCE_NOT_FOUND', 'CANTON_NOT_FOUND', 'DISTRICT_NOT_FOUND', 'SHIPPING_RATE_NOT_FOUND', 'WATER_RATE_NOT_FOUND'].includes(code) || covered.has(code));
         expect(ruleCodes.filter(code => code !== 'VALIDATION_ERROR' && !covered.has(code))).toEqual([]);
     });
